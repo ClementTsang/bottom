@@ -44,7 +44,7 @@ The values are case-insensitive.
 
     Note that there are also some columns that only work on certain platforms:
 
-    - `nice` only works on Linux.
+    - `nice` only works on Unix platforms.
     - `threads` only works on Linux at the moment.
 
     Additionally, some columns may not work if certain features are disabled during compilation
