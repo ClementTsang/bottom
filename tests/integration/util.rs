@@ -194,3 +194,9 @@ pub fn run_and_kill(args: &[&str]) {
 
     handle.kill().unwrap();
 }
+
+/// Run and kill bottom with a specific configuration file.
+#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+pub fn run_and_kill_cfg(path: &str) {
+    run_and_kill(&["-C", path]);
+}
