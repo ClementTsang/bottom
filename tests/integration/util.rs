@@ -1,8 +1,8 @@
 use std::{env, ffi::OsString, path::Path, process::Command};
-#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+#[cfg(any(all(target_arch = "x86_64", target_os = "linux"), target_os = "macos"))]
 use std::{io::Read, thread, time::Duration};
 
-#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+#[cfg(any(all(target_arch = "x86_64", target_os = "linux"), target_os = "macos"))]
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use rustc_hash::FxHashMap as HashMap;
 
@@ -109,7 +109,7 @@ pub fn no_cfg_btm_command() -> Command {
 }
 
 /// Spawns `btm` in a pty, returning the pair alongside a handle to the child.
-#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+#[cfg(any(all(target_arch = "x86_64", target_os = "linux"), target_os = "macos"))]
 pub fn spawn_btm_in_pty(args: &[&str]) -> (Box<dyn MasterPty>, Box<dyn Child>) {
     let native_pty = native_pty_system();
 
@@ -160,7 +160,7 @@ pub fn spawn_btm_in_pty(args: &[&str]) -> (Box<dyn MasterPty>, Box<dyn Child>) {
     (pair.master, pair.slave.spawn_command(cmd).unwrap())
 }
 
-#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+#[cfg(any(all(target_arch = "x86_64", target_os = "linux"), target_os = "macos"))]
 fn reader_to_string(mut reader: Box<dyn Read>) -> String {
     let mut buf = String::default();
     reader.read_to_string(&mut buf).unwrap();
@@ -169,7 +169,7 @@ fn reader_to_string(mut reader: Box<dyn Read>) -> String {
 }
 
 /// Run and kill bottom.
-#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+#[cfg(any(all(target_arch = "x86_64", target_os = "linux"), target_os = "macos"))]
 pub fn run_and_kill(args: &[&str]) {
     let (master, mut handle) = spawn_btm_in_pty(args);
     let reader = master.try_clone_reader().unwrap();
@@ -196,7 +196,7 @@ pub fn run_and_kill(args: &[&str]) {
 }
 
 /// Run and kill bottom with a specific configuration file.
-#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+#[cfg(any(all(target_arch = "x86_64", target_os = "linux"), target_os = "macos"))]
 pub fn run_and_kill_cfg(path: &str) {
     run_and_kill(&["-C", path]);
 }
