@@ -1,5 +1,6 @@
 //! macOS-specific valid config tests.
 
+#[cfg(feature = "default")]
 use crate::util::run_and_kill_cfg;
 
 #[cfg(feature = "default")]
