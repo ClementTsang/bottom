@@ -1,9 +1,9 @@
 use std::cmp::min;
 
-use tui::{
+use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
-    symbols::line,
+    symbols::{self, line},
     text::{Line, Span},
     widgets::{Cell, Paragraph, Row, Table, Tabs},
 };
@@ -93,7 +93,7 @@ impl Painter {
                             .map(|name| Line::from((*name).clone()))
                             .collect::<Vec<_>>(),
                     )
-                    .divider(tui::symbols::line::VERTICAL)
+                    .divider(symbols::line::VERTICAL)
                     .style(self.styles.text_style)
                     .highlight_style(self.styles.selected_text_style)
                     .select(battery_widget_state.currently_selected_battery_index),
@@ -110,7 +110,8 @@ impl Painter {
                         tab_click_locs
                             .push(((current_x, current_y), (current_x + width, current_y)));
 
-                        // +4 because we want to go one space, then one space past to get to the
+                        // +4 because we want to go one space, then one space
+                        // past to get to the
                         // '|', then 2 more to start at the blank space
                         // before the tab label.
                         current_x += width + 4;
@@ -213,7 +214,8 @@ impl Painter {
 
                 let block_inner = block.inner(margined_draw_loc);
 
-                // Draw bar
+                // Draw bar.
+                // TODO: Switch to pipe_gauge.
                 f.render_widget(
                     Table::new(battery_charge_rows, [Constraint::Percentage(100)])
                         .block(block.clone())

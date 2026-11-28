@@ -3,6 +3,8 @@ pub mod disk;
 pub mod disk_io_graph;
 pub mod disk_space_graph;
 pub mod flags;
+#[cfg(feature = "gpu")]
+pub mod gpu_graph;
 mod ignore_list;
 pub mod layout;
 pub mod memory_graph;
@@ -12,19 +14,23 @@ pub mod style;
 pub mod temperature;
 pub mod temperature_graph;
 
+use cpu::CpuConfig;
 use disk::DiskConfig;
 use disk_io_graph::DiskIoGraphConfig;
 use disk_space_graph::DiskSpaceGraphConfig;
 use flags::GeneralConfig;
+#[cfg(feature = "gpu")]
+use gpu_graph::GpuUsageGraphConfig;
+use memory_graph::MemoryGraphConfig;
 use network_graph::NetworkGraphConfig;
+use process::ProcessesConfig;
 use serde::{Deserialize, Serialize};
 use style::StyleConfig;
 use temperature::TempConfig;
 use temperature_graph::TempGraphConfig;
 
 pub use self::ignore_list::IgnoreList;
-use self::{cpu::CpuConfig, layout::Row, process::ProcessesConfig};
-use crate::options::config::memory_graph::MemoryGraphConfig;
+use self::layout::Row;
 
 /// Overall config for `bottom`.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -45,6 +51,8 @@ pub struct Config {
     #[serde(alias = "memory")]
     pub(crate) memory_graph: Option<MemoryGraphConfig>,
     pub(crate) cpu: Option<CpuConfig>,
+    #[cfg(feature = "gpu")]
+    pub(crate) gpu_graph: Option<GpuUsageGraphConfig>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -68,6 +76,8 @@ impl From<u64> for StringOrNum {
     }
 }
 
+// I didn't do an invalid config test as a lot of them _are_ valid Config
+// when parsed, but fail other checks.
 #[cfg(test)]
 mod test {
 
@@ -94,7 +104,4 @@ mod test {
             }
         }
     }
-
-    // I didn't do an invalid config test as a lot of them _are_ valid Config
-    // when parsed, but fail other checks.
 }

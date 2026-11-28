@@ -28,7 +28,7 @@ const HELP_CONTENTS_TEXT: [&str; 12] = [
 // TODO [Help]: Move to using tables for easier formatting?
 pub(crate) const GENERAL_HELP_TEXT: [&str; 24] = [
     "1 - General",
-    "q, Ctrl-c               Quit",
+    "q, Q, Ctrl-c            Quit",
     "Esc                     Close dialog windows, search, widgets, or exit expanded mode",
     "Ctrl-r                  Reset display and any collected data",
     "f                       Freeze/unfreeze updating with new data",
@@ -58,7 +58,7 @@ const CPU_HELP_TEXT: [&str; 2] = [
     "Mouse scroll            Scrolling over a CPU core/average shows only that entry on the chart",
 ];
 
-const PROCESS_HELP_TEXT: [&str; 20] = [
+const PROCESS_HELP_TEXT: [&str; 21] = [
     "3 - Process widget",
     "dd, F9, Delete          Kill the selected process",
     "c                       Sort by CPU usage, press again to reverse",
@@ -68,6 +68,7 @@ const PROCESS_HELP_TEXT: [&str; 20] = [
     "Tab                     Group/un-group processes with the same name",
     "Ctrl-f, /               Open process search widget",
     "P                       Toggle between showing the full command or just the process name",
+    "w                       Show the full command in a wrapped view",
     "s, F6                   Open process sort widget",
     "I                       Invert current sort",
     "%                       Toggle between values and percentages for memory usage",
@@ -352,8 +353,8 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 # Shows an indicator in table widgets tracking where in the list you are.
 #show_table_scroll_position = false
 
-# Show a scroll bar on the right edge of table widgets.
-#show_table_scroll_bar = false
+# Show a scroll bar on the right edge of table widgets. Enabled by default.
+#show_table_scroll_bar = true
 
 # Deprecated - use processes.process_command.
 # Show processes as their commands by default in the process widget.
@@ -396,24 +397,30 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 # How much data is stored at once in terms of time.
 #retention = "10m"
 
-# Deprecated - use memory.legend_position.
+# Sets a custom string displayed in the terminal title.
+#terminal_title = "btm"
+
+# Deprecated - use memory_graph.legend_position or memory.legend_position.
 # Where to place the legend for the memory widget. One of "none", "top-left", "top", "top-right", "left", "right", "bottom-left", "bottom", "bottom-right".
 #memory_legend = "top-right"
 
-# Deprecated - use network_graph.legend_position.
+# Deprecated - use network_graph.legend_position or network.legend_position.
 # Where to place the legend for the network widget. One of "none", "top-left", "top", "top-right", "left", "right", "bottom-left", "bottom", "bottom-right".
 #network_legend = "top-right"
-
 
 # Processes widget configuration
 #[processes]
 # The columns shown by the process widget. The following columns are supported (the GPU columns are only available if the GPU feature is enabled when built):
-# PID, Name, CPU%, Mem%, R/s, W/s, T.Read, T.Write, User, State, Time, GMem%, GPU%, Nice, Priority
+# PID, Name, CPU%, Mem%, Swap, R/s, W/s, T.Read, T.Write, User, State, Time, GMem%, GPU%, Nice, Priority
 #columns = ["PID", "Name", "CPU%", "Mem%", "Virt", "R/s", "W/s", "T.Read", "T.Write", "User", "State", "GMem%", "GPU%", "Priority"]
 
 # The default sort column when bottom starts. Accepts any of the column names above.
 # If unset, defaults to CPU%.
 #default_sort = "CPU%"
+
+# The default sort order. Can be either "Ascending" or "Descending".
+# Defaults to sensible defaults for the data type (e.g. descending for CPU/memory usage, ascending for process names).
+#sort_order = "Ascending"
 
 # Gather process child thread information
 #get_threads = false
@@ -454,6 +461,10 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 # Show process CPU% usage without averaging over the number of CPU cores.
 #unnormalized_cpu = false
 
+# The default sort mode for string columns. One of "Lexical" or "Natural".
+# Lexical is typical alphanumeric order, while natural will order numbers inside
+# strings by their numerical value (e.g. proc10 comes after proc2). Defaults to "Lexical".
+#sort_mode = "Lexical"
 
 # CPU widget configuration
 #[cpu]
@@ -463,9 +474,11 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 # Whether to show a decimal place for CPU usage values.
 #show_decimal = false
 
-
 # Disk widget configuration
 #[disk]
+
+# Whether to display disk widget data with binary prefixes (e.g. GiB instead of GB).
+#use_binary_prefix = false
 
 # The columns shown by the process widget. The following columns are supported:
 # Disk, Mount, Used, Free, Total, Used%, Free%, R/s, W/s
@@ -476,6 +489,18 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 #
 # Defaults to "Disk".
 #default_sort = "Disk"
+
+# The default sort order. Can be either "Ascending" or "Descending".
+# Defaults to ascending.
+#sort_order = "Ascending"
+
+# Whether to include block devices that aren't currently mounted (currently Linux only). Defaults to false.
+#include_unmounted = false
+
+# The default sort mode for string columns. One of "Lexical" or "Natural".
+# Lexical is typical alphanumeric order, while natural will order numbers inside
+# strings by their numerical value (e.g. sda10 comes after sda2). Defaults to "Lexical".
+#sort_mode = "Lexical"
 
 # By default, there are no disk name filters enabled. These can be turned on to filter out specific data entries if you
 # don't want to see them. An example use case is provided below.
@@ -512,6 +537,43 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 # Whether to require matching the whole word. Defaults to false.
 #whole_word = false
 
+# Disk I/O graph widget configuration
+#[disk_io_graph]
+
+# Whether to show the read rate line. Defaults to true.
+#show_read = true
+
+# Whether to show the write rate line. Defaults to true.
+#show_write = true
+
+# Whether to label legend entries by device name ("disk") or mount point ("mount"). Defaults to "disk".
+#legend = "disk"
+
+# Whether to use a logarithmic scale on the y-axis. Defaults to false.
+#use_log = false
+
+# Where to place the legend. One of "none", "top-left", "top", "top-right", "left", "right", "bottom-left", "bottom", "bottom-right".
+#legend_position = "top-right"
+
+# Whether to include block devices that aren't currently mounted (currently Linux only). Defaults to false.
+#include_unmounted = false
+
+# By default, there are no disk I/O name filters enabled. An example use case is provided below.
+#[disk_io_graph.name_filter]
+# Whether to ignore any matches. Defaults to true.
+#is_list_ignored = true
+
+# A list of filters to try and match.
+#list = ["/dev/sda\\d+", "/dev/nvme0n1p2"]
+
+# Whether to use regex. Defaults to false.
+#regex = true
+
+# Whether to be case-sensitive. Defaults to false.
+#case_sensitive = false
+
+# Whether to require matching the whole word. Defaults to false.
+#whole_word = false
 
 # Temperature widget configuration
 #[temperature]
@@ -521,6 +583,15 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 #
 # Defaults to "Sensor".
 #default_sort = "Sensor"
+
+# The default sort order. Can be either "Ascending" or "Descending".
+# Defaults to ascending.
+#sort_order = "Ascending"
+
+# The default sort mode for string columns. One of "Lexical" or "Natural".
+# Lexical is typical alphanumeric order, while natural will order numbers inside
+# strings by their numerical value (e.g. temp10 comes after temp2). Defaults to "Lexical".
+#sort_mode = "Lexical"
 
 # By default, there are no temperature sensor filters enabled. An example use case is provided below.
 #[temperature.sensor_filter]
@@ -538,7 +609,6 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 
 # Whether to require matching the whole word. Defaults to false.
 #whole_word = false
-
 
 # Temperature graph widget configuration
 #[temperature_graph]
@@ -567,7 +637,6 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 # Whether to require matching the whole word. Defaults to false.
 #whole_word = false
 
-
 # Memory widget configuration
 #[memory_graph]
 
@@ -577,15 +646,37 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 # Shows cache and buffer memory. Linux only.
 #cache_memory = false
 
+# Shows zram usage. Linux only.
+#zram = false
+
+# Shows zswap usage. Linux only.
+#zswap = false
+
 # Subtract ARC memory that can be freed from memory usage. Only available if the ZFS feature is enabled when built.
 #free_arc = false
 
 # Use short GPU names (e.g. "GPU" or "GPU0", "GPU1") instead of full GPU names. Only available if the GPU feature is enabled when built.
 #short_gpu_names = false
 
+# GPU usage graph widget configuration, Only available if the GPU feature is enabled when built.
+#[gpu_graph]
+
+# Where to place the legend for the GPU usage graph widget. One of "none", "top-left", "top", "top-right", "left", "right", "bottom-left", "bottom", "bottom-right".
+#legend_position = "top-right"
+
+# Use short GPU names (e.g. "GPU" or "GPU0", "GPU1") instead of full GPU names.
+#short_gpu_names = false
 
 # Network widget configuration
 #[network_graph]
+
+# Whether to display packet rate and average packet size info. Defaults to false.
+#show_packets = false
+
+# Zeroes out the total network usage ("All") counters so it shows the total usage
+# since the app is started, rather than the total usage since boot.
+#start_zeroed = false
+
 # By default, there are no network interface filters enabled. An example use case is provided below.
 #[network_graph.interface_filter]
 # Whether to ignore any matches. Defaults to true.
@@ -603,21 +694,48 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 # Whether to require matching the whole word. Defaults to false.
 #whole_word = false
 
-
 # These are all the components that support custom theming.  Note that colour support
 # will depend on terminal support.
 #[styles] # Uncomment if you want to use custom styling
-# Built-in themes. Valid values are:
+# A built-in theme. Currently supported themes are:
 # - "default"
-# - "default-light"
-# - "gruvbox"
-# - "gruvbox-light"
-# - "nord"
-# - "nord-light".
+# - "default-light": default but adjusted for lighter backgrounds
+# - "gruvbox": a bright theme with 'retro groove' colours
+# - "gruvbox-light": gruvbox but adjusted for lighter backgrounds
+# - "nord": an arctic, north-bluish colour palette
+# - "nord-light": nord but adjusted for lighter backgrounds
 #
-# This will have the lowest precedence if a custom colour palette is set,
-# or overridden if the command-line flag for a built-in theme is set.
-#theme = "default"
+# In addition, you can use special values to control dark/light detection:
+# - "auto": (default) automatically pick a dark or light theme based on the terminal,
+#   controlled by 'theme_dark' and 'theme_light' respectively
+# - "dark": force the dark theme set by 'theme_dark'
+# - "light": force the light theme set by 'theme_light'
+#
+# If both this and a custom colour scheme are set in the config file,
+# the custom colour scheme will be prioritized first. If a theme is
+# set via the command-line flag, however, it will always be
+# prioritized first.
+#theme = "auto"
+
+# Specify a theme to use when the terminal has a dark background
+# or 'theme' is set to 'dark'. Defaults to using the 'default'
+# theme. You can also use 'custom' to use your custom colour
+# palette from this config file as your dark theme.
+#
+# Note that if the '--theme/--theme_dark' args are used while this
+# option is set in the configuration file, the arguments will take
+# precedence.
+#theme_dark = "default"
+
+# Specify a theme to use when the terminal has a light background
+# or 'theme' is set to 'light'. Defaults to using the 'default-light'
+# theme. You can also use 'custom' to use your custom colour
+# palette from this config file as your light theme.
+#
+# Note that if the '--theme/--theme_light' args are used while this
+# option is set in the configuration file, the arguments will take
+# precedence.
+#theme_light = "default-light"
 
 # Styling options. You can control things like colour choices, text styling (bold, italic, etc), and more.
 # Note that any setting that uses the word "colour" can be substituted for "color" and it will still work fine.
@@ -634,6 +752,8 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 #ram_colour = "light magenta"
 #cache_colour = "light red"
 #swap_colour = "light yellow"
+#zram_colour = "yellow"
+#zswap_colour = "cyan"
 #arc_colour = "light cyan"
 #gpu_colours = ["light blue", "light red", "cyan", "green", "blue", "red"]
 
@@ -662,10 +782,12 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 #text = {colour = "gray"}
 #selected_text = {colour = "black", bg_colour = "light blue"}
 #disabled_text = {colour = "dark gray"}
-# Disabled by default
+# Disabled by default.
 #bg_colour = "black"
-# Only on Linux
+# Only supported on Linux.
 #thread_text = {colour = "green"}
+# One of "pipe", "block", or "square".
+#bar_type = "pipe"
 
 # Layout - layouts follow a pattern like this:
 # [[row]] represents a row in the application.
@@ -705,7 +827,8 @@ mod test {
 
     #[test]
     fn help_menu_matches_entry_len() {
-        // Subtract 2 to account for the extra newline + search instructions at the bottom.
+        // Subtract 2 to account for the extra newline + search instructions at
+        // the bottom.
         const HELP_CONTENTS_TEXT_LEN: usize = HELP_CONTENTS_TEXT.len() - 2;
 
         assert_eq!(
@@ -739,11 +862,16 @@ mod test {
             .unwrap()
             .replace_all(CONFIG_TEXT, "$1");
 
-        // Then, trim off anything that has more than 2 spaces + alphabetical character
-        // or '[' following a "#".
-        let default_config = Regex::new(r"(?m)^#(\s\s+)([a-zA-Z\[])")
+        // Then, trim off anything that has more than 2 spaces + alphabetical
+        // character if there's an '=', or '[' following a "#".
+        let default_config = Regex::new(r"(?m)^#(\s\s+)([\[])")
             .unwrap()
             .replace_all(&default_config, "$2");
+        let default_config = Regex::new(r"(?m)^#(\s\s+)([a-zA-Z].*=.+)")
+            .unwrap()
+            .replace_all(&default_config, "$2");
+
+        println!("{}", default_config);
 
         let _config: Config =
             toml_edit::de::from_str(&default_config).expect("can parse default config");

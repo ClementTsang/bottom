@@ -2,14 +2,34 @@
 
 The temperature table widget is configured under `[temperature]`.
 
-## Default Sort Order
+## Default Sort Column
 
-You can customize the default sort order (by default, it sorts by temperature sensor name). For example, to sort by temperature:
+You can customize the default sort column (by default, it sorts by temperature sensor name in ascending order). For example, to sort by temperature:
 
 ```toml
 [temperature]
 default_sort = "Temp"
 ```
+
+You can also set the sort order by changing `temperature.sort_order` with `"Ascending"` or `"Descending"`. Defaults to
+`"Ascending"`:
+
+```toml
+[temperature]
+sort_order = "Ascending"
+```
+
+### Sort Mode
+
+By default, string columns use lexicographic sorting (e.g. `"temp10"` comes before `"temp2"`).
+You can enable natural sort ordering to take numbers in the string into account (e.g. now `"temp10"` comes after `"temp2"`):
+
+```toml
+[temperature]
+sort_mode = "Natural"
+```
+
+Can be set to either `"Lexical"` (the default) or `"Natural"`.
 
 ## Filtering Entries
 

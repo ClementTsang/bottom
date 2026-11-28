@@ -1,4 +1,4 @@
-use tui::{
+use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     text::{Line, Span},
@@ -176,12 +176,9 @@ impl Painter {
             // TODO: [MOUSE] Mouse support for these in search
             // TODO: [MOVEMENT] Movement support for these in search
             let (case, whole, regex) = {
-                cfg_if::cfg_if! {
-                    if #[cfg(target_os = "macos")] {
-                        ("Case(F1)", "Whole(F2)", "Regex(F3)")
-                    } else {
-                        ("Case(Alt+C)", "Whole(Alt+W)", "Regex(Alt+R)")
-                    }
+                cfg_select! {
+                    target_os = "macos" => ("Case(F1)", "Whole(F2)", "Regex(F3)"),
+                    _ => ("Case(Alt+C)", "Whole(Alt+W)", "Regex(Alt+R)"),
                 }
             };
             let option_text = Line::from(vec![

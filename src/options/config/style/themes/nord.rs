@@ -1,10 +1,13 @@
-use tui::{
+use ratatui::{
     style::{Color, Modifier, Style},
     widgets::BorderType,
 };
 
 use super::{colour, hex};
-use crate::options::config::style::{Styles, themes::hex_colour};
+use crate::{
+    canvas::components::pipe_gauge::BarType,
+    options::config::style::{Styles, themes::hex_colour},
+};
 
 impl Styles {
     pub(crate) fn nord_palette() -> Self {
@@ -34,6 +37,10 @@ impl Styles {
             #[cfg(not(target_os = "windows"))]
             cache_style: hex!("#d8dee9"),
             swap_style: hex!("#d08770"),
+            #[cfg(target_os = "linux")]
+            zram_style: hex!("#bf616a"),
+            #[cfg(target_os = "linux")]
+            zswap_style: hex!("#b48ead"),
             #[cfg(feature = "zfs")]
             arc_style: hex!("#5e81ac"),
             #[cfg(feature = "gpu")]
@@ -64,6 +71,7 @@ impl Styles {
             invalid_query_style: colour!(Color::Red),
             disabled_text_style: hex!("#4c566a"),
             border_type: BorderType::Plain,
+            bar_type: BarType::default(),
             #[cfg(target_os = "linux")]
             thread_text_style: hex!("#a3be8c"),
         }
@@ -96,6 +104,10 @@ impl Styles {
             #[cfg(not(target_os = "windows"))]
             cache_style: hex!("#4c566a"),
             swap_style: hex!("#d08770"),
+            #[cfg(target_os = "linux")]
+            zram_style: hex!("#bf616a"),
+            #[cfg(target_os = "linux")]
+            zswap_style: hex!("#b48ead"),
             #[cfg(feature = "zfs")]
             arc_style: hex!("#5e81ac"),
             #[cfg(feature = "gpu")]
@@ -126,6 +138,7 @@ impl Styles {
             invalid_query_style: colour!(Color::Red),
             disabled_text_style: hex!("#d8dee9"),
             border_type: BorderType::Plain,
+            bar_type: BarType::default(),
             #[cfg(target_os = "linux")]
             thread_text_style: hex!("#a3be8c"),
         }

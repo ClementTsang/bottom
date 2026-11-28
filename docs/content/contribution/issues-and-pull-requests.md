@@ -15,11 +15,13 @@ When filing a bug report, please use the [bug report template](https://github.co
 
 ### Feature requests
 
-Please use the [feature request template](https://github.com/ClementTsang/bottom/issues/new?assignees=&labels=feature&template=feature_request.md&title=) and fill it out. Remember to give details about what the feature is along with why you think this suggestion will be useful.
-
-Also, please check whether an existing issue has covered your specific feature request!
+Please use the [feature request template](https://github.com/ClementTsang/bottom/issues/new?assignees=&labels=feature&template=feature_request.md&title=) and fill it out. Remember to give details about what the feature is along with why you think this suggestion will be useful first! Also, please check whether an existing issue
+already covers your specific feature request.
 
 ## Pull requests
+
+**Note**: if you want to make a change, please first open an appropriate issue and wait for a response so the
+merits of making the change can be discussed before work starts. PRs that do not do this may be closed.
 
 The expected workflow for a pull request is:
 
@@ -36,7 +38,10 @@ The expected workflow for a pull request is:
 
 Some other things related to making changes or pull requests:
 
-- Please review your code _yourself_ before you create the PR and ask for a review.
-  - I'm fine if you use AI to help with your change, but I expect you to still review the changes yourself.
-- If you are adding or changing any dependency, I expect a justification on why this is necessary.
+- Please review your code _yourself_ and test your changes before you create the PR and ask for a review.
+- If you are adding or changing any dependency, a justification on why this is necessary must be included.
 - Please ensure that any changes made are compatible with the license of bottom.
+
+## AI Policy
+
+Note that any contribution, whether it be opening an issue, PRs, or commenting, should follow the [AI policy](https://github.com/ClementTsang/bottom/blob/main/AI_POLICY.md). Contributions that do not follow this may be closed/hidden.

@@ -39,7 +39,8 @@ use crate::{
     widgets::*,
 };
 
-/// Macro to check whether a flag is enabled, either as an arg or in the config file.
+/// Macro to check whether a flag is enabled, either as an arg or in the config
+/// file.
 macro_rules! is_flag_enabled {
     ($flag_name:ident, $arg:expr, $config:expr) => {
         if $arg.$flag_name {
@@ -77,7 +78,8 @@ macro_rules! is_flag_enabled_in {
     };
 }
 
-/// A version of [`is_flag_enabled`] which should be used to deprecate old config flags.
+/// A version of [`is_flag_enabled`] which should be used to deprecate old
+/// config flags.
 macro_rules! enabled_option_with_deprecated {
     ($arg:expr, $config:expr, $section:ident . $field:ident, $flags:ident . $deprecated_flag:ident $(,)?) => {
         if $arg {
@@ -95,9 +97,30 @@ macro_rules! enabled_option_with_deprecated {
             false
         }
     };
+    ($arg:expr, $config:expr, $section:ident . $field:ident, $flags:ident . $deprecated_flag:ident, $alias:literal $(,)?) => {
+        if $arg {
+            true
+        } else if let Some(section) = &$config.$section {
+            section.$field.unwrap_or(false)
+        } else if let Some(flags) = &$config.flags {
+            flags
+                .$deprecated_flag
+                .inspect(|_| {
+                    deprecated_warning_with_alias(
+                        stringify!($deprecated_flag),
+                        stringify!($section.$field),
+                        $alias,
+                    )
+                })
+                .unwrap_or(false)
+        } else {
+            false
+        }
+    };
 }
 
-/// Get the value of a field for a specific section in the config file if set. If not set, the default is used.
+/// Get the value of a field for a specific section in the config file if set.
+/// If not set, the default is used.
 macro_rules! config_or_default {
     ($config:expr, $section:ident . $field:ident) => {
         $config
@@ -108,8 +131,8 @@ macro_rules! config_or_default {
     };
 }
 
-/// Get the value of a field for a specific section in the config file if set. If not set,
-/// the provided default is used.
+/// Get the value of a field for a specific section in the config file if set.
+/// If not set, the provided default is used.
 macro_rules! config_or {
     ($config:expr, $section:ident . $field:ident, $default:expr) => {
         $config
@@ -142,13 +165,14 @@ fn get_config_path(override_config_path: Option<&Path>) -> Option<PathBuf> {
         let mut old_home_path = home_path;
         old_home_path.push(".config/");
         old_home_path.push(DEFAULT_CONFIG_FILE_LOCATION);
-        if let Ok(res) = old_home_path.try_exists() {
-            if res {
-                // We used to create it at `<HOME>/DEFAULT_CONFIG_FILE_PATH`, but changed it
-                // to be more correct later. However, for legacy reasons, if it already exists,
-                // use the old one.
-                return Some(old_home_path);
-            }
+        if let Ok(res) = old_home_path.try_exists()
+            && res
+        {
+            // We used to create it at `<HOME>/DEFAULT_CONFIG_FILE_PATH`, but
+            // changed it to be more correct later. However, for
+            // legacy reasons, if it already exists, use the old
+            // one.
+            return Some(old_home_path);
         }
     }
 
@@ -157,28 +181,26 @@ fn get_config_path(override_config_path: Option<&Path>) -> Option<PathBuf> {
         path
     });
 
-    if cfg!(target_os = "macos") {
-        if let Ok(xdg_config_path) = std::env::var("XDG_CONFIG_HOME") {
-            if !xdg_config_path.is_empty() {
-                // If XDG_CONFIG_HOME exists and is non-empty, _but_ we previously used the
-                // Library-based path for a config and it exists, then use that
-                // instead for backwards-compatibility.
-                if let Some(old_macos_path) = &config_path {
-                    if let Ok(res) = old_macos_path.try_exists() {
-                        if res {
-                            return config_path;
-                        }
-                    }
-                }
-
-                // Otherwise, try and use the XDG_CONFIG_HOME-based path.
-                let mut cfg_path = PathBuf::new();
-                cfg_path.push(xdg_config_path);
-                cfg_path.push(DEFAULT_CONFIG_FILE_LOCATION);
-
-                return Some(cfg_path);
-            }
+    if cfg!(target_os = "macos")
+        && let Ok(xdg_config_path) = std::env::var("XDG_CONFIG_HOME")
+        && !xdg_config_path.is_empty()
+    {
+        // If XDG_CONFIG_HOME exists and is non-empty, _but_ we previously used
+        // the Library-based path for a config and it exists, then use
+        // that instead for backwards-compatibility.
+        if let Some(old_macos_path) = &config_path
+            && let Ok(res) = old_macos_path.try_exists()
+            && res
+        {
+            return config_path;
         }
+
+        // Otherwise, try and use the XDG_CONFIG_HOME-based path.
+        let mut cfg_path = PathBuf::new();
+        cfg_path.push(xdg_config_path);
+        cfg_path.push(DEFAULT_CONFIG_FILE_LOCATION);
+
+        return Some(cfg_path);
     }
 
     config_path
@@ -217,20 +239,19 @@ pub(crate) fn get_or_create_config(config_path: Option<&Path>) -> anyhow::Result
                 match create_config_at_path(path) {
                     Ok(cfg) => Ok(cfg),
                     Err(err) => {
+                        let path = path.display();
                         if config_path.is_some() {
                             Err(err.context(format!(
-                                "bottom could not create a new config file at '{}'.",
-                                path.display()
+                                "bottom could not create a new config file at '{path}'.",
                             )))
                         } else {
                             indoc::eprintdoc!(
-                                "Note: bottom couldn't create a default config file at '{}', and the \
+                                "Note: bottom couldn't create a default config file at '{path}', and the \
                                 application has fallen back to the default configuration.
 
                                 Caused by:
                                     {err}
                                 ",
-                                path.display()
                             );
 
                             Ok(Config::default())
@@ -240,11 +261,11 @@ pub(crate) fn get_or_create_config(config_path: Option<&Path>) -> anyhow::Result
             }
         }
         None => {
-            // If we somehow don't have any config path, then just assume the default config
-            // but don't write to any file.
+            // If we somehow don't have any config path, then just assume the
+            // default config but don't write to any file.
             //
-            // TODO: For now, just print a message to stderr indicating this. In the future,
-            // probably show in-app (too).
+            // TODO: For now, just print a message to stderr indicating this. In
+            // the future, probably show in-app (too).
 
             eprintln!(
                 "Note: bottom couldn't find a location to create or read a config file, so \
@@ -285,6 +306,7 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
         config,
         memory_graph.free_arc,
         flags.free_arc,
+        "memory.free_arc",
     );
 
     // For processes
@@ -363,6 +385,9 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
     let mut disk_io_graph_state_map: FxHashMap<u64, DiskIoGraphWidgetState> = FxHashMap::default();
     let mut disk_space_graph_state_map: FxHashMap<u64, DiskSpaceGraphWidgetState> =
         FxHashMap::default();
+    #[cfg(feature = "gpu")]
+    let mut gpu_graph_state_map: FxHashMap<u64, GpuGraphWidgetState> = FxHashMap::default();
+    #[cfg(feature = "battery")]
     let mut battery_state_map: FxHashMap<u64, BatteryWidgetState> = FxHashMap::default();
 
     let autohide_timer = if autohide_time {
@@ -379,15 +404,24 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
     let network_unit_type = get_network_unit_type(args, config);
     let network_scale_type = get_network_scale_type(args, config);
     // Use + update this again after deprecation
-    // let network_use_binary_prefix = is_flag_enabled!(network_use_binary_prefix, args.network, config);
+    // let network_use_binary_prefix =
+    // is_flag_enabled!(network_use_binary_prefix, args.network, config);
     let network_use_binary_prefix = enabled_option_with_deprecated!(
         args.network.network_use_binary_prefix,
         config,
         network_graph.use_binary_prefix,
         flags.network_use_binary_prefix,
+        "network.use_binary_prefix",
     );
     let network_show_packets =
         is_flag_enabled_in!(show_packets, args.network, config.network_graph);
+    let network_start_zeroed = if args.network.network_start_zeroed {
+        true
+    } else if let Some(network_graph) = &config.network_graph {
+        network_graph.start_zeroed.unwrap_or(false)
+    } else {
+        false
+    };
 
     let proc_columns: Option<IndexSet<ProcWidgetColumn>> = {
         config.processes.as_ref().and_then(|cfg| {
@@ -404,25 +438,8 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
 
     let network_legend_position = get_network_legend_position(args, config)?;
     let memory_legend_position = get_memory_legend_position(args, config)?;
-    let temperature_legend_position = get_config_legend_position(
-        config
-            .temperature_graph
-            .as_ref()
-            .and_then(|cfg| cfg.legend_position.as_ref()),
-        "legend_position",
-    )?;
-    let disk_io_legend_position = get_config_legend_position(
-        config
-            .disk_io_graph
-            .as_ref()
-            .and_then(|cfg| cfg.legend_position.as_ref()),
-        "disk_io_graph.legend_position",
-    )?;
-    let disk_io_name_filter = match &config.disk_io_graph {
-        Some(cfg) => get_ignore_list(&cfg.name_filter)
-            .context("Update 'disk_io_graph.name_filter' in your config file")?,
-        None => None,
-    };
+    let temperature_legend_position = get_temperature_legend_position(config)?;
+    let disk_io_legend_position = get_disk_io_legend_position(config)?;
     let disk_space_legend_position = get_config_legend_position(
         config
             .disk_space_graph
@@ -430,11 +447,33 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
             .and_then(|cfg| cfg.legend_position.as_ref()),
         "disk_space_graph.legend_position",
     )?;
+    #[cfg(feature = "gpu")]
+    let gpu_usage_legend_position = get_gpu_usage_legend_position(config)?;
+    let disk_io_name_filter = match &config.disk_io_graph {
+        Some(cfg) => get_ignore_list(&cfg.name_filter)
+            .context("Update 'disk_io_graph.name_filter' in your config file")?,
+        None => None,
+    };
     let disk_space_name_filter = match &config.disk_space_graph {
         Some(cfg) => get_ignore_list(&cfg.name_filter)
             .context("Update 'disk_space_graph.name_filter' in your config file")?,
         None => None,
     };
+    let disk_show_unmounted = config
+        .disk
+        .as_ref()
+        .and_then(|cfg| cfg.include_unmounted)
+        .unwrap_or(false);
+    let disk_io_graph_show_unmounted = config
+        .disk_io_graph
+        .as_ref()
+        .and_then(|cfg| cfg.include_unmounted)
+        .unwrap_or(false);
+
+    let enable_cache_memory = get_enable_cache_memory(args, config);
+    let enable_zram = get_enable_zram(config);
+    let enable_zswap = get_enable_zswap(config);
+    let enable_gpu = get_enable_gpu(args, config);
 
     // TODO: Can probably just reuse the options struct.
     let app_config_fields = AppConfigFields {
@@ -463,6 +502,9 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
             flags.unnormalized_cpu,
         ),
         get_process_threads: is_flag_enabled_in!(get_threads, args.process, config.processes),
+        get_process_swap: proc_columns
+            .as_ref()
+            .is_some_and(|columns| columns.contains(&ProcWidgetColumn::Swap)),
         use_basic_mode,
         default_time_value,
         time_interval: get_time_interval(args, config, retention_ms)?,
@@ -472,15 +514,15 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
         table_gap: config_or_default!(config, flags.table_gap),
         disable_click: is_flag_enabled!(disable_click, args.general, config),
         disable_keys: is_flag_enabled!(disable_keys, args.general, config),
-        enable_gpu: get_enable_gpu(args, config),
-        short_gpu_names: get_short_gpu_names(args, config),
-        enable_cache_memory: get_enable_cache_memory(args, config),
+        enable_gpu,
+        mem_short_gpu_names: get_mem_short_gpu_names(args, config),
+        enable_cache_memory,
         show_table_scroll_position: is_flag_enabled!(
             show_table_scroll_position,
             args.general,
             config
         ),
-        show_table_scroll_bar: config_or!(config, flags.show_table_scroll_bar, false),
+        show_table_scroll_bar: config_or!(config, flags.show_table_scroll_bar, true),
         #[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
         is_advanced_kill,
         is_read_only,
@@ -492,6 +534,7 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
         network_unit_type,
         network_use_binary_prefix,
         network_show_packets,
+        network_start_zeroed,
         retention_ms,
         dedicated_average_row: enabled_option_with_deprecated!(
             false,
@@ -506,13 +549,45 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
             .temperature
             .as_ref()
             .and_then(|cfg| cfg.default_sort.to_owned()),
+        default_temp_sort_order: config
+            .temperature
+            .as_ref()
+            .map(|cfg| cfg.sort_order)
+            .unwrap_or_default(),
+        default_temp_sort_mode: config
+            .temperature
+            .as_ref()
+            .and_then(|cfg| cfg.sort_mode)
+            .unwrap_or_default(),
         default_disk_sort_column: config
             .disk
             .as_ref()
             .and_then(|cfg| cfg.default_sort.to_owned()),
+        default_disk_sort_order: config
+            .disk
+            .as_ref()
+            .map(|cfg| cfg.sort_order)
+            .unwrap_or_default(),
+        default_disk_sort_mode: config
+            .disk
+            .as_ref()
+            .and_then(|cfg| cfg.sort_mode)
+            .unwrap_or_default(),
         temperature_legend_position,
         disk_io_legend_position,
         disk_space_legend_position,
+        disk_show_unmounted,
+        disk_use_binary_prefix: args.disk.disk_use_binary_prefix
+            || config
+                .disk
+                .as_ref()
+                .and_then(|cfg| cfg.use_binary_prefix)
+                .unwrap_or(false),
+        disk_io_graph_show_unmounted,
+        #[cfg(feature = "gpu")]
+        gpu_usage_legend_position,
+        #[cfg(feature = "gpu")]
+        gpu_usage_short_names: get_gpu_usage_short_names(config),
     };
 
     let process_default_sort = match &args.process.process_default_sort {
@@ -531,6 +606,9 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
         default_time_value: app_config_fields.default_time_value,
     };
 
+    let process_default_sort_order = config.processes.as_ref().and_then(|cfg| cfg.sort_order);
+    let process_default_sort_mode = config.processes.as_ref().and_then(|cfg| cfg.sort_mode);
+
     let table_config = ProcTableConfig {
         is_case_sensitive,
         is_match_whole_word,
@@ -538,6 +616,8 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
         show_memory_as_values: process_memory_as_value,
         is_command: is_default_command,
         default_sort: process_default_sort,
+        sort_order: process_default_sort_order,
+        sort_mode: process_default_sort_mode,
     };
 
     for row in &widget_layout.rows {
@@ -545,32 +625,32 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
             for col_row in &col.children {
                 for widget in &col_row.children {
                     widget_map.insert(widget.widget_id, widget.clone());
-                    if let Some(default_widget_type) = &default_widget_type_option {
-                        if !is_custom_layout || use_basic_mode {
-                            match widget.widget_type {
-                                BasicCpu => {
-                                    if let Cpu = *default_widget_type {
-                                        initial_widget_id = widget.widget_id;
-                                        initial_widget_type = Cpu;
-                                    }
+                    if let Some(default_widget_type) = &default_widget_type_option
+                        && (!is_custom_layout || use_basic_mode)
+                    {
+                        match widget.widget_type {
+                            BasicCpu => {
+                                if let Cpu = *default_widget_type {
+                                    initial_widget_id = widget.widget_id;
+                                    initial_widget_type = Cpu;
                                 }
-                                BasicMem => {
-                                    if let Mem = *default_widget_type {
-                                        initial_widget_id = widget.widget_id;
-                                        initial_widget_type = Cpu;
-                                    }
+                            }
+                            BasicMem => {
+                                if let Mem = *default_widget_type {
+                                    initial_widget_id = widget.widget_id;
+                                    initial_widget_type = Cpu;
                                 }
-                                BasicNet => {
-                                    if let Net = *default_widget_type {
-                                        initial_widget_id = widget.widget_id;
-                                        initial_widget_type = Cpu;
-                                    }
+                            }
+                            BasicNet => {
+                                if let Net = *default_widget_type {
+                                    initial_widget_id = widget.widget_id;
+                                    initial_widget_type = Cpu;
                                 }
-                                _ => {
-                                    if *default_widget_type == widget.widget_type {
-                                        initial_widget_id = widget.widget_id;
-                                        initial_widget_type = widget.widget_type.clone();
-                                    }
+                            }
+                            _ => {
+                                if *default_widget_type == widget.widget_type {
+                                    initial_widget_id = widget.widget_id;
+                                    initial_widget_type = widget.widget_type.clone();
                                 }
                             }
                         }
@@ -629,6 +709,7 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
                                     &app_config_fields,
                                     &styling,
                                     config.disk.as_ref().and_then(|cfg| cfg.columns.as_deref()),
+                                    disk_show_unmounted,
                                 ),
                             );
                         }
@@ -698,11 +779,20 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
                                 DiskSpaceGraphWidgetState::new(ts_config, autohide_timer, legend),
                             );
                         }
+                        GpuUsageGraph => {
+                            #[cfg(feature = "gpu")]
+                            gpu_graph_state_map.insert(
+                                widget.widget_id,
+                                GpuGraphWidgetState::init(ts_config, autohide_timer),
+                            );
+                        }
                         Battery => {
+                            #[cfg(feature = "battery")]
                             battery_state_map
                                 .insert(widget.widget_id, BatteryWidgetState::default());
                         }
-                        // FIXME: This is kind of a hack that we have these cases at all.
+                        // FIXME: This is kind of a hack that we have these
+                        // cases at all.
                         Empty | BasicCpu | BasicMem | BasicNet | BasicTables | CpuLegend
                         | ProcSort | ProcSearch => {}
                     }
@@ -735,11 +825,17 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
     };
 
     let use_mem = used_widget_set.contains(&Mem) || used_widget_set.contains(&BasicMem);
+
+    // FIXME: Add a separate use_gpu_mem, use_gpu_usage, and maybe even
+    // use_gpu_proc (probably just a UseGpu struct lol)
     let used_widgets = UsedWidgets {
         use_cpu: used_widget_set.contains(&Cpu) || used_widget_set.contains(&BasicCpu),
         use_mem,
-        use_cache: use_mem && get_enable_cache_memory(args, config),
-        use_gpu: get_enable_gpu(args, config),
+        use_cache: use_mem && enable_cache_memory,
+        use_zram: use_mem && enable_zram,
+        use_zswap: use_mem && enable_zswap,
+        use_gpu: enable_gpu,
+        use_gpu_graph: used_widget_set.contains(&GpuUsageGraph),
         use_net: used_widget_set.contains(&Net) || used_widget_set.contains(&BasicNet),
         use_proc: used_widget_set.contains(&Proc),
         use_disk: used_widget_set.contains(&Disk),
@@ -789,8 +885,11 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
         disk_state: DiskState::init(disk_state_map),
         disk_io_graph_state: DiskIoGraphStates::init(disk_io_graph_state_map),
         disk_space_graph_state: DiskSpaceGraphStates::init(disk_space_graph_state_map),
+        #[cfg(feature = "battery")]
         battery_state: AppBatteryState::init(battery_state_map),
         basic_table_widget_state,
+        #[cfg(feature = "gpu")]
+        gpu_graph_state: GpuGraphStates::init(gpu_graph_state_map),
     };
 
     let current_widget = widget_map
@@ -984,6 +1083,15 @@ fn deprecated_warning(deprecated_field: &str, new_field: &str) {
     );
 }
 
+/// Mark a config option field as deprecated, and what to use instead with an
+/// alias.
+#[inline]
+fn deprecated_warning_with_alias(deprecated_field: &str, new_field: &str, alias: &str) {
+    eprintln!(
+        "Warning: The config option '{deprecated_field}' is deprecated and will eventually be removed. Please use '{new_field}' or '{alias}' instead.",
+    );
+}
+
 /// How quickly we update data.
 #[inline]
 fn get_update_rate(args: &BottomArgs, config: &Config) -> OptionResult<u64> {
@@ -1006,10 +1114,10 @@ fn get_temperature(args: &BottomArgs, config: &Config) -> OptionResult<Temperatu
         return Ok(TemperatureType::Kelvin);
     } else if args.temperature.celsius {
         return Ok(TemperatureType::Celsius);
-    } else if let Some(flags) = &config.flags {
-        if let Some(temp_type) = &flags.temperature_type {
-            return parse_config_value!(TemperatureType::from_str(temp_type), "temperature_type");
-        }
+    } else if let Some(flags) = &config.flags
+        && let Some(temp_type) = &flags.temperature_type
+    {
+        return parse_config_value!(TemperatureType::from_str(temp_type), "temperature_type");
     }
     Ok(TemperatureType::Celsius)
 }
@@ -1020,11 +1128,11 @@ fn get_show_average_cpu(args: &BottomArgs, config: &Config) -> bool {
         return false;
     } else if let Some(cpu) = &config.cpu {
         return !cpu.hide_avg_cpu.unwrap_or(false);
-    } else if let Some(flags) = &config.flags {
-        if let Some(hide) = flags.hide_avg_cpu {
-            deprecated_warning("hide_avg_cpu", "cpu.hide_avg_cpu");
-            return !hide;
-        }
+    } else if let Some(flags) = &config.flags
+        && let Some(hide) = flags.hide_avg_cpu
+    {
+        deprecated_warning("hide_avg_cpu", "cpu.hide_avg_cpu");
+        return !hide;
     }
 
     true
@@ -1129,22 +1237,21 @@ fn get_default_widget_and_count(
 
 #[cfg(feature = "battery")]
 fn get_use_battery(args: &BottomArgs, config: &Config) -> bool {
-    // TODO: Move this so it's dynamic in the app itself and automatically hide if
-    // there are no batteries?
-    if let Ok(battery_manager) = Manager::new() {
-        if let Ok(batteries) = battery_manager.batteries() {
-            if batteries.count() == 0 {
-                return false;
-            }
-        }
+    // TODO: Move this so it's dynamic in the app itself and automatically hide
+    // if there are no batteries?
+    if let Ok(battery_manager) = Manager::new()
+        && let Ok(batteries) = battery_manager.batteries()
+        && batteries.count() == 0
+    {
+        return false;
     }
 
     if args.battery.battery {
         return true;
-    } else if let Some(flags) = &config.flags {
-        if let Some(battery) = flags.battery {
-            return battery;
-        }
+    } else if let Some(flags) = &config.flags
+        && let Some(battery) = flags.battery
+    {
+        return battery;
     }
 
     false
@@ -1174,7 +1281,7 @@ fn get_enable_gpu(_: &BottomArgs, _: &Config) -> bool {
 }
 
 #[cfg(feature = "gpu")]
-fn get_short_gpu_names(args: &BottomArgs, config: &Config) -> bool {
+fn get_mem_short_gpu_names(args: &BottomArgs, config: &Config) -> bool {
     if args.memory.short_gpu_names {
         return true;
     }
@@ -1187,8 +1294,17 @@ fn get_short_gpu_names(args: &BottomArgs, config: &Config) -> bool {
 }
 
 #[cfg(not(feature = "gpu"))]
-fn get_short_gpu_names(_: &BottomArgs, _: &Config) -> bool {
+fn get_mem_short_gpu_names(_: &BottomArgs, _: &Config) -> bool {
     false
+}
+
+#[cfg(feature = "gpu")]
+fn get_gpu_usage_short_names(config: &Config) -> bool {
+    config
+        .gpu_graph
+        .as_ref()
+        .and_then(|g| g.short_gpu_names)
+        .unwrap_or(false)
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -1198,11 +1314,40 @@ fn get_enable_cache_memory(args: &BottomArgs, config: &Config) -> bool {
         config,
         memory_graph.cache_memory,
         flags.enable_cache_memory,
+        "memory.cache_memory",
     )
 }
 
 #[cfg(target_os = "windows")]
 fn get_enable_cache_memory(_args: &BottomArgs, _config: &Config) -> bool {
+    false
+}
+
+#[cfg(target_os = "linux")]
+fn get_enable_zram(config: &Config) -> bool {
+    config
+        .memory_graph
+        .as_ref()
+        .and_then(|m| m.zram)
+        .unwrap_or(false)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn get_enable_zram(_config: &Config) -> bool {
+    false
+}
+
+#[cfg(target_os = "linux")]
+fn get_enable_zswap(config: &Config) -> bool {
+    config
+        .memory_graph
+        .as_ref()
+        .and_then(|m| m.zswap)
+        .unwrap_or(false)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn get_enable_zswap(_config: &Config) -> bool {
     false
 }
 
@@ -1249,13 +1394,17 @@ fn get_network_unit_type(args: &BottomArgs, config: &Config) -> DataUnit {
         if use_bytes {
             return DataUnit::Byte;
         }
-    } else if let Some(flags) = &config.flags {
-        if let Some(network_use_bytes) = flags.network_use_bytes {
-            deprecated_warning("network_use_bytes", "network_graph.use_bytes");
+    } else if let Some(flags) = &config.flags
+        && let Some(network_use_bytes) = flags.network_use_bytes
+    {
+        deprecated_warning_with_alias(
+            "network_use_bytes",
+            "network_graph.use_bytes",
+            "network.use_bytes",
+        );
 
-            if network_use_bytes {
-                return DataUnit::Byte;
-            }
+        if network_use_bytes {
+            return DataUnit::Byte;
         }
     }
 
@@ -1269,13 +1418,17 @@ fn get_network_scale_type(args: &BottomArgs, config: &Config) -> AxisScaling {
         if use_log {
             return AxisScaling::Log;
         }
-    } else if let Some(flags) = &config.flags {
-        if let Some(network_use_log) = flags.network_use_log {
-            deprecated_warning("network_use_log", "network_graph.use_log");
+    } else if let Some(flags) = &config.flags
+        && let Some(network_use_log) = flags.network_use_log
+    {
+        deprecated_warning_with_alias(
+            "network_use_log",
+            "network_graph.use_log",
+            "network.use_log",
+        );
 
-            if network_use_log {
-                return AxisScaling::Log;
-            }
+        if network_use_log {
+            return AxisScaling::Log;
         }
     }
 
@@ -1301,7 +1454,7 @@ fn get_retention(args: &BottomArgs, config: &Config) -> OptionResult<u64> {
 #[inline]
 fn parse_legend_position(
     arg: Option<&String>, cfg: Option<&String>, deprecated_cfg: Option<(&String, &'static str)>,
-    setting: &'static str,
+    setting: &'static str, alias: Option<&'static str>,
 ) -> OptionResult<Option<LegendPosition>> {
     #[inline]
     fn parse_position_or_err<F: FnOnce(&'static str) -> OptionError>(
@@ -1318,8 +1471,13 @@ fn parse_legend_position(
     } else if let Some(s) = cfg {
         parse_position_or_err(s, setting, OptionError::invalid_config_value)
     } else if let Some((s, name)) = deprecated_cfg {
-        // Remove the deprecated args/code paths and copy back to the function above later.
-        deprecated_warning(name, setting);
+        // Remove the deprecated args/code paths and copy back to the function
+        // above later.
+        if let Some(alias) = alias {
+            deprecated_warning_with_alias(name, setting, alias);
+        } else {
+            deprecated_warning(name, setting);
+        }
         parse_position_or_err(s, setting, OptionError::invalid_config_value)
     } else {
         Ok(Some(LegendPosition::default()))
@@ -1341,6 +1499,7 @@ fn get_network_legend_position(
             .and_then(|flags| flags.network_legend.as_ref())
             .map(|s| (s, "network_legend")),
         "network_graph.legend_position",
+        Some("network.legend_position"),
     )
 }
 
@@ -1358,7 +1517,34 @@ fn get_memory_legend_position(
             .as_ref()
             .and_then(|flags| flags.memory_legend.as_ref())
             .map(|s| (s, "memory_legend")),
-        "memory.legend_position",
+        "memory_graph.legend_position",
+        Some("memory.legend_position"),
+    )
+}
+
+fn get_temperature_legend_position(config: &Config) -> OptionResult<Option<LegendPosition>> {
+    parse_legend_position(
+        None,
+        config
+            .temperature_graph
+            .as_ref()
+            .and_then(|settings| settings.legend_position.as_ref()),
+        None,
+        "legend_position",
+        None,
+    )
+}
+
+fn get_disk_io_legend_position(config: &Config) -> OptionResult<Option<LegendPosition>> {
+    parse_legend_position(
+        None,
+        config
+            .disk_io_graph
+            .as_ref()
+            .and_then(|settings| settings.legend_position.as_ref()),
+        None,
+        "disk_io_graph.legend_position",
+        None,
     )
 }
 
@@ -1367,7 +1553,56 @@ fn get_memory_legend_position(
 fn get_config_legend_position(
     cfg: Option<&String>, setting: &'static str,
 ) -> OptionResult<Option<LegendPosition>> {
-    parse_legend_position(None, cfg, None, setting)
+    parse_legend_position(None, cfg, None, setting, None)
+}
+
+#[cfg(feature = "gpu")]
+fn get_gpu_usage_legend_position(config: &Config) -> OptionResult<Option<LegendPosition>> {
+    parse_legend_position(
+        None,
+        config
+            .gpu_graph
+            .as_ref()
+            .and_then(|settings| settings.legend_position.as_ref()),
+        None,
+        "gpu_graph.legend_position",
+        None,
+    )
+}
+
+/// A very lazy way to parse a templated application title option.
+/// Note that this is very lazy and as such doesn't really do any proper error
+/// handling if you do something like `"{{hostname}"` or `blah {`.
+///
+/// Note this also only replaces the first instance... hopefully that's enough
+/// for most people...
+fn parse_title(title: &str) -> Result<String, OptionError> {
+    const HOSTNAME_TEMPLATE: &str = "{hostname}";
+
+    match title.find(HOSTNAME_TEMPLATE) {
+        Some(start) => {
+            let before = &title[..start];
+            let after = &title[start + HOSTNAME_TEMPLATE.len()..];
+            let hostname = sysinfo::System::host_name().map_err(|err| {
+                OptionError::Other(format!("could not get hostname - {err:?}").into())
+            })?;
+            Ok(format!("{before}{hostname}{after}"))
+        }
+        None => Ok(title.to_string()),
+    }
+}
+
+pub(crate) fn get_terminal_title<'a>(
+    args: &'a BottomArgs, config: &'a Config,
+) -> Option<Result<String, OptionError>> {
+    let title = args.general.terminal_title.as_ref().or_else(|| {
+        config
+            .flags
+            .as_ref()
+            .and_then(|f| f.terminal_title.as_ref())
+    })?;
+
+    Some(parse_title(title))
 }
 
 #[cfg(test)]
@@ -1410,7 +1645,7 @@ mod test {
 
         // No arg, no config.
         assert_eq!(
-            parse_legend_position(None, None, None, setting),
+            parse_legend_position(None, None, None, setting, None),
             Ok(Some(LegendPosition::default()))
         );
 
@@ -1418,40 +1653,40 @@ mod test {
         let arg = "  ToP-lEfT  ".to_string();
         let cfg = "bottom-right".to_string();
         assert_eq!(
-            parse_legend_position(Some(&arg), Some(&cfg), None, setting),
+            parse_legend_position(Some(&arg), Some(&cfg), None, setting, None),
             Ok(Some(LegendPosition::TopLeft))
         );
 
         // "none" disables the legend, from either source.
         let none_arg = "None".to_string();
         assert_eq!(
-            parse_legend_position(Some(&none_arg), None, None, setting),
+            parse_legend_position(Some(&none_arg), None, None, setting, None),
             Ok(None)
         );
         let none_cfg = "none".to_string();
         assert_eq!(
-            parse_legend_position(None, Some(&none_cfg), None, setting),
+            parse_legend_position(None, Some(&none_cfg), None, setting, None),
             Ok(None)
         );
 
         // Config value is used when no arg is provided.
         let cfg_only = "left".to_string();
         assert_eq!(
-            parse_legend_position(None, Some(&cfg_only), None, setting),
+            parse_legend_position(None, Some(&cfg_only), None, setting, None),
             Ok(Some(LegendPosition::Left))
         );
 
         // Invalid arg value.
         let bad_arg = "bad".to_string();
         assert_eq!(
-            parse_legend_position(Some(&bad_arg), None, None, setting),
+            parse_legend_position(Some(&bad_arg), None, None, setting, None),
             Err(OptionError::invalid_arg_value(setting))
         );
 
         // Invalid config value.
         let bad_cfg = "bad".to_string();
         assert_eq!(
-            parse_legend_position(None, Some(&bad_cfg), None, setting),
+            parse_legend_position(None, Some(&bad_cfg), None, setting, None),
             Err(OptionError::invalid_config_value(setting))
         );
     }
@@ -1601,17 +1836,17 @@ mod test {
         super::init_app(args, config).unwrap().0
     }
 
-    // TODO: There's probably a better way to create clap options AND unify together
-    // to avoid the possibility of typos/mixing up. Use proc macros to unify on
-    // one struct?
+    // TODO: There's probably a better way to create clap options AND unify
+    // together to avoid the possibility of typos/mixing up. Use proc macros
+    // to unify on one struct?
     #[test]
     fn verify_cli_options_build() {
         let app = crate::args::build_cmd();
 
         let default_app = create_app(BottomArgs::parse_from(["btm"]));
 
-        // Skip battery since it's tricky to test depending on the platform/features
-        // we're testing with.
+        // Skip battery since it's tricky to test depending on the
+        // platform/features we're testing with.
         let skip = ["help", "version", "celsius", "battery", "generate_schema"];
 
         for arg in app.get_arguments().collect::<Vec<_>>() {
@@ -1656,8 +1891,8 @@ mod test {
         use super::{DEFAULT_CONFIG_FILE_LOCATION, get_config_path};
 
         // Case three: no previous config, no XDG var.
-        // SAFETY: This is fine, this is just a test, and no other test affects env
-        // vars.
+        // SAFETY: This is fine, this is just a test, and no other test affects
+        // env vars.
         unsafe {
             std::env::remove_var("XDG_CONFIG_HOME");
         }
@@ -1671,12 +1906,14 @@ mod test {
 
         // Skip this test if the file already exists.
         if !case_1.exists() {
-            assert_eq!(get_config_path(None), Some(case_1));
+            assert_eq!(get_config_path(None), Some(case_1.clone()));
+        } else {
+            println!("Skipping case 1 config test as the default config path is populated.");
         }
 
         // Case two: no previous config, XDG var exists.
-        // SAFETY: This is fine, this is just a test, and no other test affects env
-        // vars.
+        // SAFETY: This is fine, this is just a test, and no other test affects
+        // env vars.
         unsafe {
             std::env::set_var("XDG_CONFIG_HOME", "/tmp");
         }
@@ -1684,13 +1921,33 @@ mod test {
         case_2.push("/tmp");
         case_2.push(DEFAULT_CONFIG_FILE_LOCATION);
 
-        // Skip this test if the file already exists.
-        if !case_2.exists() {
+        // Skip this test if the file already exists (note we have to also
+        // check case_1 since otherwise it could exist and thus fail case_2).
+        if !case_1.exists() && !case_2.exists() {
             assert_eq!(get_config_path(None), Some(case_2));
+        } else {
+            println!("Skipping case 2 config test as the default config path is populated.");
         }
 
         // Case one: old non-XDG exists already, XDG var exists.
         // let case_3 = case_1;
         // assert_eq!(get_config_path(None), Some(case_1));
+    }
+
+    #[test]
+    fn test_parse_title() {
+        assert_eq!(parse_title("").unwrap(), "");
+        assert_eq!(parse_title("abc").unwrap(), "abc");
+    }
+
+    #[test]
+    fn test_parse_title_hostname() {
+        let hostname = sysinfo::System::host_name().unwrap();
+
+        assert_eq!(parse_title("{hostname}").unwrap(), hostname);
+        assert_eq!(
+            parse_title("test - {hostname}").unwrap(),
+            format!("test - {hostname}")
+        );
     }
 }

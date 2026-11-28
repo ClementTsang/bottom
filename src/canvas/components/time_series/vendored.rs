@@ -1,4 +1,4 @@
-//! A [`tui::widgets::Chart`] but slightly more specialized to show
+//! A [`ratatui::widgets::Chart`] but slightly more specialized to show
 //! right-aligned time_series data.
 //!
 //! Generally should be updated to be in sync with [`chart.rs`](https://github.com/ratatui-org/ratatui/blob/main/src/widgets/chart.rs);
@@ -15,8 +15,7 @@ use std::{
 };
 
 use canvas::*;
-use timeless::data::ChunkedData;
-use tui::{
+use ratatui::{
     buffer::Buffer,
     layout::{Alignment, Constraint, Flex, Layout, Rect},
     style::{Color, Style, Styled},
@@ -24,6 +23,7 @@ use tui::{
     text::{Line, Span},
     widgets::{Block, BlockExt, Borders, GraphType, Widget},
 };
+use timeless::data::ChunkedData;
 use unicode_width::UnicodeWidthStr;
 
 use crate::{
@@ -287,6 +287,8 @@ enum Data<'a, F> {
 pub struct Dataset<'a, F: Copy + Default + Into<f64> = f64> {
     /// Name of the dataset (used in the legend if shown)
     name: Option<Line<'a>>,
+    /// Name used in the legend instead of `name` if `name` wouldn't fit
+    name_fallback: Option<Line<'a>>,
     /// A reference to data.
     data: Data<'a, F>,
     /// Symbol used for each points of this dataset
@@ -306,6 +308,28 @@ impl<'a, F: Copy + Default + Into<f64>> Dataset<'a, F> {
     {
         self.name = Some(name.into());
         self
+    }
+
+    /// Sets the name used in the legend instead of the main name if the main
+    /// name wouldn't fit.
+    #[must_use = "method moves the value of self and returns the modified value"]
+    pub fn name_fallback<S>(mut self, name_fallback: S) -> Dataset<'a, F>
+    where
+        S: Into<Line<'a>>,
+    {
+        self.name_fallback = Some(name_fallback.into());
+        self
+    }
+
+    /// Returns the name to show in the legend if there is `max_width` space,
+    /// preferring the main name.
+    fn legend_name(&self, max_width: u16) -> Option<&Line<'a>> {
+        let name = self.name.as_ref()?;
+
+        match &self.name_fallback {
+            Some(fallback) if name.width() as u16 > max_width => Some(fallback),
+            _ => Some(name),
+        }
     }
 
     /// Sets the data points of this dataset
@@ -400,8 +424,8 @@ pub(crate) enum ChartScaling {
 impl ChartScaling {
     /// Scale a value.
     pub(super) fn scale(&self, value: f64) -> f64 {
-        // Remember to do saturating log checks as otherwise 0.0 becomes inf, and you
-        // get gaps!
+        // Remember to do saturating log checks as otherwise 0.0 becomes inf,
+        // and you get gaps!
         match self {
             ChartScaling::Linear => value,
             ChartScaling::Log10 => saturating_log10(value),
@@ -410,7 +434,7 @@ impl ChartScaling {
     }
 }
 
-/// A "custom" chart, just a slightly tweaked [`tui::widgets::Chart`] from
+/// A "custom" chart, just a slightly tweaked [`ratatui::widgets::Chart`] from
 /// ratatui, but with greater control over the legend, and built with the idea
 /// of drawing data points relative to a time-based x-axis.
 ///
@@ -602,19 +626,24 @@ impl<'a, F: Copy + Default + Into<f64>> TimeChart<'a, F> {
         }
 
         if let Some(legend_position) = self.legend_position {
+            let [max_legend_width] = Layout::horizontal([self.hidden_legend_constraints.0])
+                .flex(Flex::Start)
+                .areas(layout.graph_area);
+
             let entry_widths: Vec<u16> = self
                 .datasets
                 .iter()
-                .filter_map(|d| Some(d.name.as_ref()?.width() as u16))
+                .filter_map(|d| {
+                    Some(
+                        d.legend_name(max_legend_width.width.saturating_sub(2))?
+                            .width() as u16,
+                    )
+                })
                 .collect();
 
             let entry_count = entry_widths.len() as u16;
 
             if entry_count > 0 {
-                let [max_legend_width] = Layout::horizontal([self.hidden_legend_constraints.0])
-                    .flex(Flex::Start)
-                    .areas(layout.graph_area);
-
                 let [max_legend_height] = Layout::vertical([self.hidden_legend_constraints.1])
                     .flex(Flex::Start)
                     .areas(layout.graph_area);
@@ -672,8 +701,9 @@ impl<'a, F: Copy + Default + Into<f64>> TimeChart<'a, F> {
             let first_label_width = first_x_label.content.width() as u16;
             let width_left_of_y_axis = match self.x_axis.labels_alignment {
                 Alignment::Left => {
-                    // The last character of the label should be below the Y-Axis when it exists,
-                    // not on its left
+                    // The last character of the label should be below the
+                    // Y-Axis when it exists, not on its
+                    // left
                     let y_axis_offset = u16::from(has_y_axis);
                     first_label_width.saturating_sub(y_axis_offset)
                 }
@@ -682,8 +712,8 @@ impl<'a, F: Copy + Default + Into<f64>> TimeChart<'a, F> {
             };
             max_width = max(max_width, width_left_of_y_axis);
         }
-        // labels of y axis and first label of x axis can take at most 1/3rd of the
-        // total width
+        // labels of y axis and first label of x axis can take at most 1/3rd of
+        // the total width
         max_width.min(area.width / 3)
     }
 
@@ -721,8 +751,8 @@ impl<'a, F: Copy + Default + Into<f64>> TimeChart<'a, F> {
         Self::render_label(buf, first_label, label_area, label_alignment);
 
         for (i, label) in labels[1..labels.len() - 1].iter().enumerate() {
-            // We add 1 to x (and width-1 below) to leave at least one space before each
-            // intermediate labels
+            // We add 1 to x (and width-1 below) to leave at least one space
+            // before each intermediate labels
             let x = graph_area.left() + (i + 1) as u16 * width_between_ticks + 1;
             let label_area = Rect::new(x, y, width_between_ticks.saturating_sub(1), 1);
 
@@ -731,7 +761,8 @@ impl<'a, F: Copy + Default + Into<f64>> TimeChart<'a, F> {
 
         let x = graph_area.right() - width_between_ticks;
         let label_area = Rect::new(x, y, width_between_ticks, 1);
-        // The last label should be aligned Right to be at the edge of the graph area
+        // The last label should be aligned Right to be at the edge of the graph
+        // area
         Self::render_label(buf, last_label, label_area, Alignment::Right);
     }
 
@@ -803,9 +834,9 @@ impl<F: Copy + Default + Into<f64>> Widget for TimeChart<'_, F> {
             return;
         }
 
-        // Sample the style of the entire widget. This sample will be used to reset the
-        // style of the cells that are part of the components put on top of the
-        // graph area (i.e legend and axis names).
+        // Sample the style of the entire widget. This sample will be used to
+        // reset the style of the cells that are part of the components
+        // put on top of the graph area (i.e legend and axis names).
         let Some(original_style) = buf.cell((area.left(), area.top())).map(|cell| cell.style())
         else {
             return;
@@ -838,13 +869,12 @@ impl<F: Copy + Default + Into<f64>> Widget for TimeChart<'_, F> {
             }
         }
 
-        if let Some(y) = layout.axis_x {
-            if let Some(x) = layout.axis_y {
-                if let Some(cell) = buf.cell_mut((x, y)) {
-                    cell.set_symbol(symbols::line::BOTTOM_LEFT)
-                        .set_style(self.x_axis.style);
-                }
-            }
+        if let Some(y) = layout.axis_x
+            && let Some(x) = layout.axis_y
+            && let Some(cell) = buf.cell_mut((x, y))
+        {
+            cell.set_symbol(symbols::line::BOTTOM_LEFT)
+                .set_style(self.x_axis.style);
         }
 
         let x_bounds = self.x_axis.bounds.get_bounds();
@@ -860,42 +890,42 @@ impl<F: Copy + Default + Into<f64>> Widget for TimeChart<'_, F> {
             })
             .render(graph_area, buf);
 
-        if let Some((x, y)) = layout.title_x {
-            if let Some(title) = self.x_axis.title.as_ref() {
-                let width = graph_area
-                    .right()
-                    .saturating_sub(x)
-                    .min(title.width() as u16);
-                buf.set_style(
-                    Rect {
-                        x,
-                        y,
-                        width,
-                        height: 1,
-                    },
-                    original_style,
-                );
-                buf.set_line(x, y, title, width);
-            }
+        if let Some((x, y)) = layout.title_x
+            && let Some(title) = self.x_axis.title.as_ref()
+        {
+            let width = graph_area
+                .right()
+                .saturating_sub(x)
+                .min(title.width() as u16);
+            buf.set_style(
+                Rect {
+                    x,
+                    y,
+                    width,
+                    height: 1,
+                },
+                original_style,
+            );
+            buf.set_line(x, y, title, width);
         }
 
-        if let Some((x, y)) = layout.title_y {
-            if let Some(title) = self.y_axis.title.as_ref() {
-                let width = graph_area
-                    .right()
-                    .saturating_sub(x)
-                    .min(title.width() as u16);
-                buf.set_style(
-                    Rect {
-                        x,
-                        y,
-                        width,
-                        height: 1,
-                    },
-                    original_style,
-                );
-                buf.set_line(x, y, title, width);
-            }
+        if let Some((x, y)) = layout.title_y
+            && let Some(title) = self.y_axis.title.as_ref()
+        {
+            let width = graph_area
+                .right()
+                .saturating_sub(x)
+                .min(title.width() as u16);
+            buf.set_style(
+                Rect {
+                    x,
+                    y,
+                    width,
+                    height: 1,
+                },
+                original_style,
+            );
+            buf.set_line(x, y, title, width);
         }
 
         if let Some(legend_area) = layout.legend_area {
@@ -918,7 +948,7 @@ impl<F: Copy + Default + Into<f64>> Widget for TimeChart<'_, F> {
             for (i, (dataset_name, dataset_style)) in self
                 .datasets
                 .iter()
-                .filter_map(|ds| Some((ds.name.as_ref()?, ds.style())))
+                .filter_map(|ds| Some((ds.legend_name(max_width)?, ds.style())))
                 .enumerate()
                 .take((legend_area.height - 2) as usize)
             {
@@ -991,13 +1021,7 @@ mod tests {
                 (actual, expected) => {
                     if actual.area != expected.area {
                         panic!(
-                            indoc::indoc!(
-                                "
-                                buffer areas not equal
-                                expected:  {:?}
-                                actual:    {:?}"
-                            ),
-                            expected, actual
+                            "buffer areas not equal - expected: {expected:?} - actual: {actual:?}",
                         );
                     }
                     let diff = expected.diff(&actual);
@@ -1037,7 +1061,7 @@ mod tests {
 
     use std::time::Duration;
 
-    use tui::style::{Modifier, Stylize};
+    use ratatui::style::{Modifier, Stylize};
 
     use super::*;
     use crate::app::data::Values;
@@ -1199,6 +1223,26 @@ mod tests {
             "    │Very long name│",
             "    │    Short name│",
             "    └──────────────┘",
+            "                    ",
+        ]);
+        assert_buffer_eq!(buffer, expected);
+    }
+
+    #[test]
+    fn dataset_legend_uses_fallback_name() {
+        let dataset = Dataset::<f64>::default()
+            .name("Very long name")
+            .name_fallback("Short");
+        let widget =
+            TimeChart::new(vec![dataset]).hidden_legend_constraints((10.into(), 100.into()));
+        let mut buffer = Buffer::empty(Rect::new(0, 0, 20, 4));
+
+        widget.render(buffer.area, &mut buffer);
+
+        let expected = Buffer::with_lines(vec![
+            "             ┌─────┐",
+            "             │Short│",
+            "             └─────┘",
             "                    ",
         ]);
         assert_buffer_eq!(buffer, expected);
@@ -1497,8 +1541,8 @@ mod tests {
 
     #[test]
     fn legend_truncates_entries_by_height() {
-        // 5 datasets but only room for 3 entries in the legend (height=5, so 5-2=3
-        // entries).
+        // 5 datasets but only room for 3 entries in the legend (height=5, so
+        // 5-2=3 entries).
         let datasets: Vec<_> = (0..5)
             .map(|i| Dataset::default().name(format!("D{i}")))
             .collect();
@@ -1598,8 +1642,8 @@ mod tests {
 
         assert!(layout.legend_area.is_some());
         let legend = layout.legend_area.unwrap();
-        // Width should be based on "AB"/"CD" (2 chars) + 2 borders = 4, not the long
-        // name.
+        // Width should be based on "AB"/"CD" (2 chars) + 2 borders = 4, not the
+        // long name.
         assert_eq!(legend.width, 4);
     }
 }

@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use tui::{
+use ratatui::{
     Frame,
     layout::{Constraint, Rect},
 };
@@ -13,6 +13,7 @@ use crate::{
         drawing_utils::should_hide_x_label,
     },
     components::time_series::GraphDrawCtx,
+    options::config::disk_io_graph::DiskGraphLegend,
     utils::data_units::*,
 };
 
@@ -53,13 +54,31 @@ impl Painter {
                 .keys()
                 .chain(write_data.keys())
                 .filter(|name| {
-                    mount_map.contains_key(name.as_str())
-                        || read_data.get(*name).is_some_and(|d| {
-                            super::has_data_in_window(d, times, current_display_time)
+                    let has_read_data = || {
+                        read_data.get(*name).is_some_and(|data| {
+                            super::has_data_in_window(data, times, current_display_time)
                         })
-                        || write_data.get(*name).is_some_and(|d| {
-                            super::has_data_in_window(d, times, current_display_time)
+                    };
+                    let has_write_data = || {
+                        write_data.get(*name).is_some_and(|data| {
+                            super::has_data_in_window(data, times, current_display_time)
                         })
+                    };
+                    let has_data = || has_read_data() || has_write_data();
+
+                    // In mount mode, show currently mounted devices only. In
+                    // disk mode, retain removed devices with data in the window.
+                    if let Some(mount_point) = mount_map.get(name.as_str()) {
+                        match legend_type {
+                            DiskGraphLegend::Disk => true,
+                            DiskGraphLegend::Mount => !mount_point.is_empty() && has_data(),
+                        }
+                    } else {
+                        match legend_type {
+                            DiskGraphLegend::Disk => has_data(),
+                            DiskGraphLegend::Mount => false,
+                        }
+                    }
                 })
                 .collect();
             device_names.sort_unstable();
@@ -68,15 +87,11 @@ impl Painter {
             // Compute y_max across all visible series.
             let mut visible_sources: Vec<&_> = Vec::new();
             for name in &device_names {
-                if show_read {
-                    if let Some(data) = read_data.get(*name) {
-                        visible_sources.push(data);
-                    }
+                if show_read && let Some(data) = read_data.get(*name) {
+                    visible_sources.push(data);
                 }
-                if show_write {
-                    if let Some(data) = write_data.get(*name) {
-                        visible_sources.push(data);
-                    }
+                if show_write && let Some(data) = write_data.get(*name) {
+                    visible_sources.push(data);
                 }
             }
             let y_max = widget_state.graph.y_max(visible_sources.into_iter(), times);
@@ -93,12 +108,29 @@ impl Painter {
             };
 
             // Removed devices still visible in the window show "N/A".
-            // TODO: Maybe should make it so the colour is based on entry name? As then it may shift.
+            // TODO: Maybe should make it so the colour is based on entry name?
+            // As then it may shift.
             let read_colours = &self.styles.disk_io_read_colour_styles;
             let write_colours = &self.styles.disk_io_write_colour_styles;
 
+            // Pad the device/mount labels to the widest visible one so the rate
+            // columns line up in the legend (the rate itself is
+            // already fixed-width).
+            let name_width = device_names
+                .iter()
+                .map(|name| match legend_type {
+                    DiskGraphLegend::Disk => name.len(),
+                    DiskGraphLegend::Mount => mount_map
+                        .get(name.as_str())
+                        .map(|mount| mount.len())
+                        .unwrap_or(0),
+                })
+                .max()
+                .unwrap_or(0);
+
             let mut graph_data: Vec<GraphData<'_, f64>> =
                 Vec::with_capacity(device_names.len() * 2);
+
             for (idx, name) in device_names.iter().enumerate() {
                 let display_name =
                     legend_type.display_name(name, mount_map.get(name.as_str()).copied());
@@ -111,7 +143,8 @@ impl Painter {
                 let read_style = super::cycle_style(read_colours, idx);
                 let write_style = super::cycle_style(write_colours, idx);
 
-                // TODO: Combine into one line; probably need to add some kind of multi-styled GraphData.
+                // TODO: Combine into one line; probably need to add some kind
+                // of multi-styled GraphData.
                 if let Some(values) = read_values {
                     let rate = if is_active {
                         format_rate_fixed(values.last().copied().unwrap_or(0.0))
@@ -120,7 +153,7 @@ impl Painter {
                     };
                     graph_data.push(
                         GraphData::default()
-                            .name(format!("{display_name} R:{rate}").into())
+                            .name(format!("{display_name:<name_width$} R:{rate}").into())
                             .style(read_style)
                             .time(times)
                             .values(values),
@@ -135,7 +168,7 @@ impl Painter {
                     };
                     graph_data.push(
                         GraphData::default()
-                            .name(format!("{display_name} W:{rate}").into())
+                            .name(format!("{display_name:<name_width$} W:{rate}").into())
                             .style(write_style)
                             .time(times)
                             .values(values),
@@ -176,12 +209,12 @@ impl Painter {
             );
         }
 
-        if app_state.should_get_widget_bounds() {
-            if let Some(widget) = app_state.widget_map.get_mut(&widget_id) {
-                widget.top_left_corner = Some((draw_loc.x, draw_loc.y));
-                widget.bottom_right_corner =
-                    Some((draw_loc.x + draw_loc.width, draw_loc.y + draw_loc.height));
-            }
+        if app_state.should_get_widget_bounds()
+            && let Some(widget) = app_state.widget_map.get_mut(&widget_id)
+        {
+            widget.top_left_corner = Some((draw_loc.x, draw_loc.y));
+            widget.bottom_right_corner =
+                Some((draw_loc.x + draw_loc.width, draw_loc.y + draw_loc.height));
         }
     }
 }

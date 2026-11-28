@@ -1,5 +1,7 @@
 //! Time series data.
 
+#[cfg(feature = "gpu")]
+use std::collections::BTreeMap;
 use std::{
     cmp::Ordering,
     time::{Duration, Instant},
@@ -9,6 +11,8 @@ use std::{
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use timeless::data::ChunkedData;
 
+#[cfg(feature = "gpu")]
+use crate::collection::GpuKey;
 use crate::{
     app::{AppConfigFields, DataFilters, filter::Filter, layout_manager::UsedWidgets},
     collection::Data,
@@ -58,9 +62,23 @@ pub struct TimeSeriesData {
     /// Arc data.
     pub arc_mem: Values,
 
+    #[cfg(target_os = "linux")]
+    /// zram data.
+    pub zram_mem: Values,
+
+    #[cfg(target_os = "linux")]
+    /// zswap data.
+    pub zswap_mem: Values,
+
     #[cfg(feature = "gpu")]
-    /// GPU memory data.
-    pub gpu_mem: HashMap<String, Values>,
+    /// GPU memory data. As it is stored in a BTreeMap, it's inherently
+    /// sorted.
+    pub gpu_mem: BTreeMap<GpuKey, Values>,
+
+    #[cfg(feature = "gpu")]
+    /// GPU utilization data as a percentage. As it is stored in a BTreeMap,
+    /// it's inherently sorted.
+    pub gpu_usage: BTreeMap<GpuKey, Values>,
 
     /// Temperature data.
     ///
@@ -85,6 +103,9 @@ impl TimeSeriesData {
     ) {
         self.time.push(data.collection_time);
 
+        // FIXME: insert_break doesn't advance the series' index, and new series
+        // start at 0, so they can be misaligned against time. May need to use
+        // `try_push(None)` instead for missing samples.
         if let Some(network) = &data.network {
             self.rx.push(network.rx as f64);
             self.tx.push(network.tx as f64);
@@ -153,26 +174,36 @@ impl TimeSeriesData {
             }
         }
 
+        #[cfg(target_os = "linux")]
+        {
+            if let Some(zram) = data.zram.as_ref().and_then(|zram| zram.as_mem_data()) {
+                self.zram_mem.push(zram.percentage());
+            } else {
+                self.zram_mem.insert_break();
+            }
+
+            if let Some(zswap) = data.zswap.as_ref().and_then(|zswap| zswap.as_mem_data()) {
+                self.zswap_mem.push(zswap.percentage());
+            } else {
+                self.zswap_mem.insert_break();
+            }
+        }
+
         #[cfg(feature = "gpu")]
         {
-            if let Some(gpu) = &data.gpu {
-                let mut not_visited = self
-                    .gpu_mem
-                    .keys()
-                    .map(String::to_owned)
-                    .collect::<HashSet<_>>();
+            if let Some(gpu_mem_data) = &data.gpu_memory {
+                let mut not_visited = self.gpu_mem.keys().cloned().collect::<HashSet<_>>();
 
-                for (name, new_data) in gpu {
-                    not_visited.remove(name);
+                for (key, new_data) in gpu_mem_data {
+                    not_visited.remove(key);
 
-                    if !self.gpu_mem.contains_key(name) {
-                        self.gpu_mem
-                            .insert(name.to_string(), ChunkedData::default());
+                    if !self.gpu_mem.contains_key(key) {
+                        self.gpu_mem.insert(key.clone(), ChunkedData::default());
                     }
 
                     let curr = self
                         .gpu_mem
-                        .get_mut(name)
+                        .get_mut(key)
                         .expect("entry must exist as it was created above");
                     curr.push(new_data.percentage());
                 }
@@ -184,6 +215,37 @@ impl TimeSeriesData {
                 }
             } else {
                 for g in self.gpu_mem.values_mut() {
+                    g.insert_break();
+                }
+            }
+        }
+
+        #[cfg(feature = "gpu")]
+        if used_widgets.use_gpu_graph {
+            if let Some(gpu_usage_data) = &data.gpu_usage {
+                let mut not_visited = self.gpu_usage.keys().cloned().collect::<HashSet<_>>();
+
+                for (key, usage) in gpu_usage_data {
+                    not_visited.remove(key);
+
+                    if !self.gpu_usage.contains_key(key) {
+                        self.gpu_usage.insert(key.clone(), ChunkedData::default());
+                    }
+
+                    let curr = self
+                        .gpu_usage
+                        .get_mut(key)
+                        .expect("entry must exist as it was created above");
+                    curr.push(*usage as f64);
+                }
+
+                for nv in not_visited {
+                    if let Some(entry) = self.gpu_usage.get_mut(&nv) {
+                        entry.insert_break();
+                    }
+                }
+            } else {
+                for g in self.gpu_usage.values_mut() {
                     g.insert_break();
                 }
             }
@@ -239,24 +301,38 @@ impl TimeSeriesData {
     /// Update disk I/O time series using already-calculated rates from
     /// [`DiskWidgetData`]. Devices not present in `disks` get a break inserted
     /// so the legend keeps them around for the window's remaining lifetime.
-    pub fn update_disk_io(&mut self, disks: &[DiskWidgetData], filter: &Option<Filter>) {
-        update_keyed_disk_series(&mut self.disk_io_read, disks, filter, |disk| {
-            disk.io_read_rate_bytes.map(|v| v as f64)
-        });
-        update_keyed_disk_series(&mut self.disk_io_write, disks, filter, |disk| {
-            disk.io_write_rate_bytes.map(|v| v as f64)
-        });
+    pub fn update_disk_io(
+        &mut self, disks: &[DiskWidgetData], filter: &Option<Filter>, show_unmounted: bool,
+    ) {
+        update_keyed_disk_series(
+            &mut self.disk_io_read,
+            disks,
+            filter,
+            Some(show_unmounted),
+            |disk| disk.io_read_rate_bytes.map(|v| v as f64),
+        );
+        update_keyed_disk_series(
+            &mut self.disk_io_write,
+            disks,
+            filter,
+            Some(show_unmounted),
+            |disk| disk.io_write_rate_bytes.map(|v| v as f64),
+        );
     }
 
     /// Update disk space time series using already-computed data from
     /// [`DiskWidgetData`]. Devices not present in `disks` get a break inserted.
     pub fn update_disk_space(&mut self, disks: &[DiskWidgetData], filter: &Option<Filter>) {
-        update_keyed_disk_series(&mut self.disk_used_percent, disks, filter, |disk| {
-            match (disk.used_bytes, disk.total_bytes) {
+        update_keyed_disk_series(
+            &mut self.disk_used_percent,
+            disks,
+            filter,
+            None,
+            |disk| match (disk.used_bytes, disk.summed_total_bytes) {
                 (Some(used), Some(total)) if total > 0 => Some(used as f64 / total as f64 * 100.0),
                 _ => None,
-            }
-        });
+            },
+        );
     }
 
     /// Prune any data older than the given duration.
@@ -271,13 +347,14 @@ impl TimeSeriesData {
                 .time
                 .partition_point(|then| now.duration_since(*then) > max_age);
 
-            // Partition point returns the first index that does not match the predicate, so
-            // minus one.
+            // Partition point returns the first index that does not match the
+            // predicate, so minus one.
             if partition_point > 0 {
                 partition_point - 1
             } else {
-                // If the partition point was 0, then it means all values are too new to be
-                // pruned. crate::info!("Skipping prune.");
+                // If the partition point was 0, then it means all values are
+                // too new to be pruned.
+                // crate::info!("Skipping prune.");
                 return;
             }
         };
@@ -304,8 +381,38 @@ impl TimeSeriesData {
         #[cfg(feature = "zfs")]
         let _ = self.arc_mem.prune_and_shrink_to_fit(end);
 
+        #[cfg(target_os = "linux")]
+        let _ = self.zram_mem.prune_and_shrink_to_fit(end);
+
+        #[cfg(target_os = "linux")]
+        let _ = self.zswap_mem.prune_and_shrink_to_fit(end);
+
         #[cfg(feature = "gpu")]
-        prune_keyed_series(&mut self.gpu_mem, end);
+        {
+            self.gpu_mem.retain(|_, gpu_mem| {
+                let _ = gpu_mem.prune(end);
+
+                // Remove the entry if it is empty. We can always add it again
+                // later.
+                if gpu_mem.no_elements() {
+                    false
+                } else {
+                    gpu_mem.shrink_to_fit();
+                    true
+                }
+            });
+
+            self.gpu_usage.retain(|_, gpu_usage| {
+                let _ = gpu_usage.prune(end);
+
+                if gpu_usage.no_elements() {
+                    false
+                } else {
+                    gpu_usage.shrink_to_fit();
+                    true
+                }
+            });
+        }
 
         prune_keyed_series(&mut self.temperature, end);
         prune_keyed_series(&mut self.disk_io_read, end);
@@ -319,11 +426,19 @@ impl TimeSeriesData {
 /// in `disks`.
 fn update_keyed_disk_series(
     map: &mut HashMap<String, ChunkedData<f64>>, disks: &[DiskWidgetData], filter: &Option<Filter>,
-    mut value: impl FnMut(&DiskWidgetData) -> Option<f64>,
+    show_unmounted: Option<bool>, mut value: impl FnMut(&DiskWidgetData) -> Option<f64>,
 ) {
     let mut not_visited: HashSet<String> = map.keys().cloned().collect();
 
+    #[cfg(not(target_os = "linux"))]
+    let _ = show_unmounted;
+
     for disk in disks {
+        #[cfg(target_os = "linux")]
+        if show_unmounted == Some(false) && disk.mount_point.is_empty() {
+            continue;
+        }
+
         if !Filter::optional_should_keep(filter, &disk.name) {
             continue;
         }

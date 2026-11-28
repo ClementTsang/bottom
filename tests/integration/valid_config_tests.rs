@@ -6,39 +6,7 @@ use std::{io::Write, path::Path};
 
 use predicates::prelude::*;
 
-use crate::util::{btm_command, spawn_btm_in_pty};
-
-fn reader_to_string(mut reader: Box<dyn Read>) -> String {
-    let mut buf = String::default();
-    reader.read_to_string(&mut buf).unwrap();
-
-    buf
-}
-
-fn run_and_kill(args: &[&str]) {
-    let (master, mut handle) = spawn_btm_in_pty(args);
-    let reader = master.try_clone_reader().unwrap();
-    let _ = master.take_writer().unwrap();
-
-    const TIMES_CHECKED: u64 = 6; // Check 6 times, once every 500ms, for 3 seconds total.
-
-    for _ in 0..TIMES_CHECKED {
-        thread::sleep(Duration::from_millis(500));
-        match handle.try_wait() {
-            Ok(Some(exit)) => {
-                println!("output: {}", reader_to_string(reader));
-                panic!("program terminated unexpectedly (exit status: {exit:?})");
-            }
-            Err(e) => {
-                println!("output: {}", reader_to_string(reader));
-                panic!("error while trying to wait: {e}")
-            }
-            _ => {}
-        }
-    }
-
-    handle.kill().unwrap();
-}
+use crate::util::{btm_command, run_and_kill};
 
 fn run_and_kill_cfg(path: &str) {
     run_and_kill(&["-C", path]);
@@ -81,11 +49,18 @@ fn test_uncommented_default_config(original: &Path, test_name: &str) {
         }
     };
 
+    // Trim off the starting comment if it's a "#" directly following an
+    // alphabetical character or '['.
     let default_config = Regex::new(r"(?m)^#([a-zA-Z\[])")
         .unwrap()
         .replace_all(&default_config, "$1");
 
-    let default_config = Regex::new(r"(?m)^#(\s\s+)([a-zA-Z\[])")
+    // Then, trim off anything that has more than 2 spaces + alphabetical
+    // character if there's an '=', or '[' following a "#".
+    let default_config = Regex::new(r"(?m)^#(\s\s+)([\[])")
+        .unwrap()
+        .replace_all(&default_config, "$2");
+    let default_config = Regex::new(r"(?m)^#(\s\s+)([a-zA-Z].*=.+)")
         .unwrap()
         .replace_all(&default_config, "$2");
 
@@ -137,7 +112,8 @@ fn test_new_default() {
         run_and_kill(&["-C", &(actual_temp_default_path.to_string_lossy())]);
 
         // Re-take control over the temp path to ensure it gets deleted.
-        let actual_temp_default_path = TempPath::from_path(actual_temp_default_path);
+        let actual_temp_default_path =
+            TempPath::try_from_path(actual_temp_default_path).expect("temp path exists");
         test_uncommented_default_config(&actual_temp_default_path, "test_new_default");
 
         actual_temp_default_path.close().unwrap();
@@ -146,6 +122,7 @@ fn test_new_default() {
     }
 }
 
+#[cfg(feature = "default")]
 #[test]
 fn test_demo() {
     let path: &str = "./sample_configs/demo_config.toml";
@@ -242,25 +219,29 @@ fn test_network_alias() {
     run_and_kill_cfg("./tests/valid_configs/network_alias.toml");
 }
 
-/// This uses deprecated network settings - once they are removed, this test file should be moved to invalid configs.
+/// This uses deprecated network settings - once they are removed, this test
+/// file should be moved to invalid configs.
 #[test]
 fn test_deprecated_network() {
     run_and_kill_cfg("./tests/valid_configs/deprecated/network.toml");
 }
 
-/// This uses deprecated process settings - once they are removed, this test file should be moved to invalid configs.
+/// This uses deprecated process settings - once they are removed, this test
+/// file should be moved to invalid configs.
 #[test]
 fn test_deprecated_processes() {
     run_and_kill_cfg("./tests/valid_configs/deprecated/processes.toml");
 }
 
-/// This uses deprecated CPU settings - once they are removed, this test file should be moved to invalid configs.
+/// This uses deprecated CPU settings - once they are removed, this test file
+/// should be moved to invalid configs.
 #[test]
 fn test_deprecated_cpu() {
     run_and_kill_cfg("./tests/valid_configs/deprecated/cpu.toml");
 }
 
-/// This uses deprecated memory settings - once they are removed, this test file should be moved to invalid configs.
+/// This uses deprecated memory settings - once they are removed, this test file
+/// should be moved to invalid configs.
 #[test]
 fn test_deprecated_memory() {
     run_and_kill_cfg("./tests/valid_configs/deprecated/memory.toml");
@@ -281,14 +262,26 @@ fn test_disk_space_graph() {
     run_and_kill_cfg("./tests/valid_configs/widget/disk_space_graph.toml");
 }
 
-/// This uses deprecated temperature settings - once they are removed, this test file should be moved to invalid configs.
+#[test]
+fn test_gpu_graph() {
+    run_and_kill_cfg("./tests/valid_configs/gpu_graph.toml");
+}
+
+/// This uses deprecated temperature settings - once they are removed, this test
+/// file should be moved to invalid configs.
 #[test]
 fn test_deprecated_temperature() {
     run_and_kill_cfg("./tests/valid_configs/deprecated/temperature.toml");
 }
 
-/// Test that deprecated warnings are not shown for config options that are not actually set,
-/// even when a `[flags]` section is present.
+/// This tests the theme, theme_light, and theme_dark settings in a config file.
+#[test]
+fn test_dark_light_styling() {
+    run_and_kill_cfg("./tests/valid_configs/theme_dark_light.toml");
+}
+
+/// Test that deprecated warnings are not shown for config options that are not
+/// actually set, even when a `[flags]` section is present.
 #[test]
 fn test_no_spurious_deprecated_warnings() {
     let mut child = btm_command(&["-C", "./tests/valid_configs/empty_flags.toml"])
@@ -315,4 +308,10 @@ fn test_no_spurious_deprecated_warnings() {
             .eval(&stderr_str),
         "Expected no deprecated warnings, but got: {stderr_str}"
     );
+}
+
+/// Tests that a custom terminal title can be set via config (https://github.com/ClementTsang/bottom/pull/2323).
+#[test]
+fn test_config_custom_title() {
+    run_and_kill_cfg("./tests/valid_configs/custom_title.toml");
 }

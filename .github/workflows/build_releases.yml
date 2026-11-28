@@ -28,7 +28,7 @@ env:
   CARGO_HUSKY_DONT_INSTALL_HOOKS: true
   COMPLETION_DIR: "target/tmp/bottom/completion/"
   MANPAGE_DIR: "target/tmp/bottom/manpage/"
-  CROSS_VERSION: "git:588b3c99db52b5a9c5906fab96cfadcf1bde7863"
+  CROSS_VERSION: "git:a9301e91f72bba3850460512685f6b16062015ff"
 
 permissions:
   id-token: write
@@ -133,7 +133,8 @@ jobs:
               os: "ubuntu-22.04",
               artifact_name: "x86_64-unknown-linux-gnu-2-17",
               cross: true,
-              cross_image: "ghcr.io/cross-rs/x86_64-unknown-linux-gnu@sha256:ab2070e67704b2c85d0d1fa50a0165ec438ed87fd1dc1a4058692a2348c071cb", # edge-centos
+              # https://github.com/cross-rs/cross/pkgs/container/x86_64-unknown-linux-gnu/1554248584?tag=edge-centos
+              cross_image: "ghcr.io/cross-rs/x86_64-unknown-linux-gnu@sha256:1be9b0f725e4fdd4f7fb90c8e29678414cda08e7ddd2489d78555e6b2fe4176b",
             }
 
           # Android
@@ -151,9 +152,14 @@ jobs:
               cross: true,
             }
 
-          # Windows ARM, may promote to official.
+          # Windows ARM; may promote to official.
           - {
               target: "aarch64-pc-windows-msvc",
+              os: "windows-11-arm",
+              cross: false,
+            }
+          - {
+              target: "aarch64-pc-windows-gnullvm",
               os: "windows-11-arm",
               cross: false,
             }
@@ -173,6 +179,12 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 1
+          persist-credentials: false
+
+      - name: Install Windows ARM64 GNU toolchain
+        if: matrix.info.target == 'aarch64-pc-windows-gnullvm'
+        shell: pwsh
+        run: ./scripts/ci/setup_windows_gnullvm.ps1
 
       # TODO: Make this and the toolchain step a separate wrapper action?
       - name: Read Rust version
@@ -237,16 +249,18 @@ jobs:
         shell: bash
         run: |
           mkdir -p signed
-          if [[ ${{ inputs.caller }} == "nightly" ]]; then
+          if [[ ${INPUTS_CALLER} == "nightly" ]]; then
             echo "slug=test-signing" >> $GITHUB_OUTPUT
           else
             echo "slug=release-signing" >> $GITHUB_OUTPUT
           fi
+        env:
+          INPUTS_CALLER: ${{ inputs.caller }}
 
       - name: Upload unsigned Windows artifact
         id: upload-unsigned-artifact
         if: startsWith(matrix.info.os, 'windows')
-        uses: actions/upload-artifact@26f96dfa697d77e81fd5907df203aa23a56210a8 # v4.3.0
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           retention-days: 1
           name: "unsigned-${{ matrix.info.target }}"
@@ -254,7 +268,7 @@ jobs:
 
       - name: Sign Windows artifacts
         if: startsWith(matrix.info.os, 'windows')
-        uses: signpath/github-action-submit-signing-request@3f9250c56651ff692d6729a2fbb0603a42d7d322 # v2.0
+        uses: signpath/github-action-submit-signing-request@b9d91eadd323de506c0c81cf0c7fe7438f3360fd # v2.2
         with:
           api-token: "${{ secrets.SIGNPATH_API_TOKEN }}"
           organization-id: "06b1a1ff-74e1-4d9d-93b1-fa8180c67727"
@@ -284,7 +298,7 @@ jobs:
           echo "ASSET=$ASSET_NAME" >> $GITHUB_ENV
 
       - name: Generate artifact attestation for file
-        uses: actions/attest-build-provenance@6149ea5740be74af77f260b9db67e633f6b0a9a1 # v1.4.2
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
           subject-path: ${{ env.ASSET }}
 
@@ -292,7 +306,7 @@ jobs:
         shell: bash
         run: |
           mkdir release
-          mv ${{ env.ASSET }} release/
+          mv ${ASSET} release/
 
       - name: Compress completion files
         if: matrix.info.generate-other-artifacts == true
@@ -316,7 +330,7 @@ jobs:
           cp ./desktop/bottom.desktop release/
 
       - name: Save release as artifact
-        uses: actions/upload-artifact@26f96dfa697d77e81fd5907df203aa23a56210a8 # v4.3.0
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           retention-days: 3
           name: "release-${{ matrix.info.artifact_name || matrix.info.target }}"
@@ -339,22 +353,30 @@ jobs:
               target: "aarch64-pc-windows-msvc",
               output: "bottom_aarch64_installer.msi",
             }
+          - {
+              os: "windows-11-arm",
+              target: "aarch64-pc-windows-gnullvm",
+              output: "bottom_aarch64_gnullvm_installer.msi",
+            }
     runs-on: ${{ matrix.info.os }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 1
+          persist-credentials: false
 
-      - name: Install Net-Framework-Core
+      - name: Install Windows ARM64 GNU toolchain
+        if: matrix.info.target == 'aarch64-pc-windows-gnullvm'
+        shell: pwsh
+        run: ./scripts/ci/setup_windows_gnullvm.ps1
+
+      - name: Install WiX Toolset
         shell: powershell
         run: |
-          choco install dotnet-sdk --pre -y --no-progress;
-
-      - name: Install wixtoolset
-        shell: powershell
-        run: |
-          choco install -y wixtoolset --no-progress;
+          dotnet tool install --global wix --version 4.0.6
+          "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          wix extension add --global WixToolset.UI.wixext/4.0.6
 
       - name: Read Rust version
         shell: bash
@@ -372,20 +394,19 @@ jobs:
       - name: Install cargo-wix
         shell: powershell
         run: |
-          cargo install cargo-wix --version 0.3.8 --locked
+          # We use a git version as the newest stable version doesn't support WiX 4 unfortunately.
+          cargo install cargo-wix --git https://github.com/volks73/cargo-wix --rev 9a8ed9486637e1fb839f209730eda6c95fd12d88 --locked
 
       - name: Build MSI file
         shell: powershell
         env:
           BTM_GENERATE: true
         run: |
-          Import-Module "$env:ChocolateyInstall/helpers/chocolateyInstaller.psm1"
-          refreshenv
-          cargo wix --nocapture
+          cargo wix --toolset modern --target ${{ matrix.info.target }} --nocapture
           mv bottom_installer.msi ${{ matrix.info.output }}
 
       - name: Generate artifact attestation for file
-        uses: actions/attest-build-provenance@6149ea5740be74af77f260b9db67e633f6b0a9a1 # v1.4.2
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
           subject-path: ${{ matrix.info.output }}
 
@@ -396,7 +417,7 @@ jobs:
           mv ${{ matrix.info.output }} release/
 
       - name: Save release as artifact
-        uses: actions/upload-artifact@26f96dfa697d77e81fd5907df203aa23a56210a8 # v4.3.0
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           retention-days: 3
           name: "release-${{ matrix.info.target }}-msi"
@@ -404,7 +425,7 @@ jobs:
 
   build-deb:
     name: "Build .deb software packages"
-    runs-on: ${{ matrix.info.os || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.info.os || 'ubuntu-22.04' }}
     timeout-minutes: 12
     strategy:
       fail-fast: false
@@ -425,25 +446,26 @@ jobs:
               target: "aarch64-unknown-linux-musl",
               cross: true,
               dpkg: arm64,
-              container: "ghcr.io/clementtsang/cargo-deb-aarch64-unknown-linux-gnu",
+              container: "ghcr.io/clementtsang/cargo-deb-aarch64-unknown-linux-gnu@sha256:d36a9c470790bf2ef86eb7a68cd6ecca3c3934ccd0be7299cba76678b40a48aa",
             }
           - {
               target: "armv7-unknown-linux-gnueabihf",
               cross: true,
               dpkg: armhf,
-              container: "ghcr.io/clementtsang/cargo-deb-armv7-unknown-linux-gnueabihf",
+              container: "ghcr.io/clementtsang/cargo-deb-armv7-unknown-linux-gnueabihf@sha256:44ee95e9a2248287815c57affa673b0f50cf34a3126c59ae83205f483c450d02",
             }
           - {
               target: "armv7-unknown-linux-musleabihf",
               cross: true,
               dpkg: armhf,
-              container: "ghcr.io/clementtsang/cargo-deb-armv7-unknown-linux-gnueabihf",
+              container: "ghcr.io/clementtsang/cargo-deb-armv7-unknown-linux-gnueabihf@sha256:44ee95e9a2248287815c57affa673b0f50cf34a3126c59ae83205f483c450d02",
             }
     steps:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Read Rust version
         shell: bash
@@ -521,7 +543,7 @@ jobs:
           rm -r ./target/debian/
 
       - name: Generate artifact attestation for file
-        uses: actions/attest-build-provenance@6149ea5740be74af77f260b9db67e633f6b0a9a1 # v1.4.2
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
           subject-path: ${{ steps.verify.outputs.DEB_FILE }}
 
@@ -529,10 +551,12 @@ jobs:
         shell: bash
         run: |
           mkdir release
-          mv ${{ steps.verify.outputs.DEB_FILE }} release/
+          mv ${STEPS_VERIFY_OUTPUTS_DEB_FILE} release/
+        env:
+          STEPS_VERIFY_OUTPUTS_DEB_FILE: ${{ steps.verify.outputs.DEB_FILE }}
 
       - name: Save release as artifact
-        uses: actions/upload-artifact@26f96dfa697d77e81fd5907df203aa23a56210a8 # v4.3.0
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           retention-days: 3
           name: release-build-deb-${{ matrix.info.target }}
@@ -541,7 +565,7 @@ jobs:
   build-rpm:
     name: "Build .rpm software packages"
     runs-on: ubuntu-24.04
-    container: ghcr.io/clementtsang/almalinux-8
+    container: ghcr.io/clementtsang/almalinux-8:sha-00d3dee
     timeout-minutes: 12
     strategy:
       fail-fast: false
@@ -554,6 +578,7 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Read Rust version
         shell: bash
@@ -614,14 +639,18 @@ jobs:
 
       - name: Check generated rpm file signatures
         run: |
-          rpm --checksig --verbose ${{ steps.verify.outputs.RPM_FILE }}
+          rpm --checksig --verbose ${STEPS_VERIFY_OUTPUTS_RPM_FILE}
           # Validate modern signature digest exist, see https://github.com/ClementTsang/bottom/issues/1848
-          rpm --checksig --verbose ${{ steps.verify.outputs.RPM_FILE }} | grep -q "SHA256"
+          rpm --checksig --verbose ${STEPS_VERIFY_OUTPUTS_RPM_FILE} | grep -q "SHA256"
+        env:
+          STEPS_VERIFY_OUTPUTS_RPM_FILE: ${{ steps.verify.outputs.RPM_FILE }}
 
       - name: Test installing generated rpm file
         run: |
-          yum localinstall -y ${{ steps.verify.outputs.RPM_FILE }}
+          yum localinstall -y ${STEPS_VERIFY_OUTPUTS_RPM_FILE}
           btm -V
+        env:
+          STEPS_VERIFY_OUTPUTS_RPM_FILE: ${{ steps.verify.outputs.RPM_FILE }}
 
       - name: Delete generated rpm folder
         run: |
@@ -629,7 +658,7 @@ jobs:
           rm -r ./target/${{ matrix.info.target }}/generate-rpm/
 
       - name: Generate artifact attestation for file
-        uses: actions/attest-build-provenance@6149ea5740be74af77f260b9db67e633f6b0a9a1 # v1.4.2
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
           subject-path: ${{ steps.verify.outputs.RPM_FILE }}
 
@@ -637,10 +666,12 @@ jobs:
         shell: bash
         run: |
           mkdir release
-          mv ${{ steps.verify.outputs.RPM_FILE }} release/
+          mv ${STEPS_VERIFY_OUTPUTS_RPM_FILE} release/
+        env:
+          STEPS_VERIFY_OUTPUTS_RPM_FILE: ${{ steps.verify.outputs.RPM_FILE }}
 
       - name: Save release as artifact
-        uses: actions/upload-artifact@26f96dfa697d77e81fd5907df203aa23a56210a8 # v4.3.0
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           retention-days: 3
           name: release-build-rpm-${{ matrix.info.target }}
@@ -663,6 +694,7 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Read Rust version
         shell: bash

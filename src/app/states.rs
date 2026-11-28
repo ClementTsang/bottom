@@ -1,16 +1,21 @@
 use rustc_hash::FxHashMap as HashMap;
 
+#[cfg(feature = "battery")]
+use crate::widgets::BatteryWidgetState;
+#[cfg(feature = "gpu")]
+use crate::widgets::GpuGraphWidgetState;
 use crate::{
     app::layout_manager::BottomWidgetType,
     constants,
     utils::input::InputFieldState,
     widgets::{
-        BatteryWidgetState, CpuWidgetState, DiskIoGraphWidgetState, DiskSpaceGraphWidgetState,
-        DiskTableWidget, MemWidgetState, NetWidgetState, ProcWidgetState, TempGraphWidgetState,
-        TempWidgetState, query::ProcessQuery,
+        CpuWidgetState, DiskIoGraphWidgetState, DiskSpaceGraphWidgetState, DiskTableWidget,
+        MemWidgetState, NetWidgetState, ProcWidgetState, TempGraphWidgetState, TempWidgetState,
+        query::ProcessQuery,
     },
 };
 
+// TODO: Update this system.
 pub struct AppWidgetStates {
     pub cpu_state: CpuState,
     pub mem_state: MemState,
@@ -21,8 +26,11 @@ pub struct AppWidgetStates {
     pub disk_state: DiskState,
     pub disk_io_graph_state: DiskIoGraphStates,
     pub disk_space_graph_state: DiskSpaceGraphStates,
+    #[cfg(feature = "battery")]
     pub battery_state: AppBatteryState,
     pub basic_table_widget_state: Option<BasicTableWidgetState>,
+    #[cfg(feature = "gpu")]
+    pub gpu_graph_state: GpuGraphStates,
 }
 
 #[derive(Debug)]
@@ -163,6 +171,22 @@ impl MemState {
     }
 }
 
+#[cfg(feature = "gpu")]
+pub struct GpuGraphStates {
+    pub widget_states: HashMap<u64, GpuGraphWidgetState>,
+}
+
+#[cfg(feature = "gpu")]
+impl GpuGraphStates {
+    pub fn init(widget_states: HashMap<u64, GpuGraphWidgetState>) -> Self {
+        GpuGraphStates { widget_states }
+    }
+
+    pub fn get_mut_widget_state(&mut self, widget_id: u64) -> Option<&mut GpuGraphWidgetState> {
+        self.widget_states.get_mut(&widget_id)
+    }
+}
+
 pub struct TempState {
     pub widget_states: HashMap<u64, TempWidgetState>,
 }
@@ -256,10 +280,12 @@ pub struct BasicTableWidgetState {
     pub right_brc: Option<(u16, u16)>,
 }
 
+#[cfg(feature = "battery")]
 pub struct AppBatteryState {
     pub widget_states: HashMap<u64, BatteryWidgetState>,
 }
 
+#[cfg(feature = "battery")]
 impl AppBatteryState {
     pub fn init(widget_states: HashMap<u64, BatteryWidgetState>) -> Self {
         AppBatteryState { widget_states }

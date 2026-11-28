@@ -23,6 +23,7 @@ const TEMPLATE: &str = indoc! {
 
 const USAGE: &str = "btm [OPTIONS]";
 
+// Can't use an unwrap here at the moment since it's const.
 const VERSION: &str = match option_env!("NIGHTLY_VERSION") {
     Some(nightly_version) => nightly_version,
     None => crate_version!(),
@@ -71,6 +72,9 @@ pub struct BottomArgs {
 
     #[command(flatten)]
     pub network: NetworkArgs,
+
+    #[command(flatten)]
+    pub disk: DiskArgs,
 
     #[cfg(feature = "battery")]
     #[command(flatten)]
@@ -181,6 +185,7 @@ pub struct GeneralArgs {
         value_parser = [
             "cpu",
             "mem",
+            "memory",
             "net",
             "network",
             "proc",
@@ -188,7 +193,12 @@ pub struct GeneralArgs {
             "processes",
             "temp",
             "temperature",
+            "temp_graph",
+            "temperature_graph",
             "disk",
+            "disk_io_graph",
+            #[cfg(feature = "gpu")]
+            "gpu",
             #[cfg(feature = "battery")]
             "batt",
             #[cfg(feature = "battery")]
@@ -279,6 +289,15 @@ pub struct GeneralArgs {
         alias = "time-delta"
     )]
     pub time_delta: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "NAME",
+        help = "Sets the terminal title.",
+        long_help = "Sets a custom string displayed in the terminal title; add \"{hostname}\" to substitute it for your hostname.",
+        alias = "terminal-title"
+    )]
+    pub terminal_title: Option<String>,
 }
 
 /// Process arguments/config options.
@@ -480,7 +499,8 @@ impl ValueEnum for CpuDefault {
 #[derive(Args, Clone, Debug, Default)]
 #[command(next_help_heading = "CPU Options", rename_all = "snake_case")]
 pub struct CpuArgs {
-    // TODO: Maybe rename this or fix this? Should this apply to all "left legends"?
+    // TODO: Maybe rename this or fix this? Should this apply to all "left
+    // legends"?
     #[arg(
         short = 'l',
         long,
@@ -551,6 +571,20 @@ pub struct MemoryArgs {
     pub short_gpu_names: bool,
 }
 
+/// Disk arguments/config options.
+#[derive(Args, Clone, Debug, Default)]
+#[command(next_help_heading = "Disk Options", rename_all = "snake_case")]
+pub struct DiskArgs {
+    #[arg(
+        long,
+        action = ArgAction::SetTrue,
+        help = "Displays the disk widget with binary prefixes.",
+        long_help = "Displays the disk widget with binary prefixes (e.g. GiB, MiB) instead of decimal prefixes (e.g. GB, MB).",
+        alias = "disk-use-binary-prefix"
+    )]
+    pub disk_use_binary_prefix: bool,
+}
+
 /// Network arguments/config options.
 #[derive(Args, Clone, Debug, Default)]
 #[command(next_help_heading = "Network Options", rename_all = "snake_case")]
@@ -579,8 +613,7 @@ pub struct NetworkArgs {
         long,
         action = ArgAction::SetTrue,
         help = "Displays the network widget with binary prefixes.",
-        long_help = "Displays the network widget with binary prefixes (e.g. kibibits, mebibits) rather than a decimal \
-                    prefixes (e.g. kilobits, megabits). Defaults to decimal prefixes.",
+        long_help = "Displays the network widget binary prefixes (e.g. GiB, MiB) instead of decimal prefixes (e.g. GB, MB).",
         alias = "network-use-binary-prefix"
     )]
     pub network_use_binary_prefix: bool,
@@ -611,6 +644,15 @@ pub struct NetworkArgs {
         alias = "show-packets"
     )]
     pub show_packets: bool,
+
+    #[arg(
+        long,
+        action = ArgAction::SetTrue,
+        help = "Show total network usage from app startup rather than on boot.",
+        long_help = "Zeroes out the total network usage (\"All\") counters so it shows the total usage since the app is started, rather than the total usage since boot.",
+        alias = "network-start-zeroed"
+    )]
+    pub network_start_zeroed: bool,
 }
 
 /// Battery arguments/config options.
@@ -652,22 +694,88 @@ pub struct StyleArgs {
             "gruvbox-light",
             "nord",
             "nord-light",
+            "auto",
+            "dark",
+            "light",
         ],
         hide_possible_values = true,
         help = indoc! {
-            "Use a built-in colour theme, use '--help' for info on the colours. [possible values: default, default-light, gruvbox, gruvbox-light, nord, nord-light]",
+            "Use a built-in colour theme, use '--help' for info on the themes.",
         },
         long_help = indoc! {
             "Use a pre-defined colour theme. Currently supported themes are:
             - default
-            - default-light (default but adjusted for lighter backgrounds)
-            - gruvbox       (a bright theme with 'retro groove' colours)
-            - gruvbox-light (gruvbox but adjusted for lighter backgrounds)
-            - nord          (an arctic, north-bluish colour palette)
-            - nord-light    (nord but adjusted for lighter backgrounds)"
+            - default-light: default but adjusted for lighter backgrounds
+            - gruvbox: a bright theme with 'retro groove' colours
+            - gruvbox-light: gruvbox but adjusted for lighter backgrounds
+            - nord: an arctic, north-bluish colour palette
+            - nord-light: nord but adjusted for lighter backgrounds
+
+            Note that if both this argument is used and a custom theme is set in the configuration
+            file, the argument will take precedence.
+
+            In addition, you can use special values to control dark/light detection:
+            - auto: automatically pick a dark or light theme based on the terminal,
+                    controlled by '--theme-dark' and '--theme-light' respectively
+            - dark: force the dark theme set by '--theme-dark'
+            - light: force the light theme set by '--theme-light'"
         }
     )]
     pub theme: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "SCHEME",
+        value_parser = [
+            "default",
+            "default-light",
+            "gruvbox",
+            "gruvbox-light",
+            "nord",
+            "nord-light",
+            "custom",
+        ],
+        help = indoc! {
+            "Specify a theme to use when the terminal has a dark background or 'theme' is set to 'dark'."
+        },
+        long_help = indoc! {
+            "Specify a theme to use when the terminal has a dark background or 'theme' is set to 'dark'
+            Defaults to using the 'default' theme. In addition, if you have a custom theme defined, you can
+            use 'custom' to set that as your preferred dark theme instead.
+
+            Note that if both this argument is used and a theme is set in the configuration
+            file, the argument will take precedence."
+        },
+        alias = "theme-dark",
+    )]
+    pub theme_dark: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "SCHEME",
+        value_parser = [
+            "default",
+            "default-light",
+            "gruvbox",
+            "gruvbox-light",
+            "nord",
+            "nord-light",
+            "custom",
+        ],
+        help = indoc! {
+            "Specify a theme to use when the terminal has a light background or 'theme' is set to 'light'."
+        },
+        long_help = indoc! {
+            "Specify a theme to use when the terminal has a light background or 'theme' is set to 'light'.
+            Defaults to using the 'default-light' theme. In addition, if you have a custom theme defined, you can
+            use 'custom' to set that as your preferred dark theme instead.
+
+            Note that if both this argument is used and a theme is set in the configuration
+            file, the argument will take precedence."
+        },
+        alias = "theme-light",
+    )]
+    pub theme_light: Option<String>,
 }
 
 /// Other arguments. This just handle options that are for help/version
@@ -675,7 +783,7 @@ pub struct StyleArgs {
 #[derive(Args, Clone, Debug)]
 #[command(next_help_heading = "Other Options", rename_all = "snake_case")]
 pub struct OtherArgs {
-    #[arg(short = 'h', long, action = ArgAction::Help, help = "Prints help info (for more details use '--help'.")]
+    #[arg(short = 'h', long, action = ArgAction::Help, help = "Prints help info (for more details use '--help').")]
     help: (),
 
     #[arg(short = 'V', long, action = ArgAction::Version, help = "Prints version information.")]

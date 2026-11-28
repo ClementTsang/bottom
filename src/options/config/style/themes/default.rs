@@ -1,10 +1,10 @@
-use tui::{
+use ratatui::{
     style::{Color, Modifier, Style},
     widgets::BorderType,
 };
 
 use super::colour;
-use crate::options::config::style::Styles;
+use crate::{canvas::components::pipe_gauge::BarType, options::config::style::Styles};
 
 impl Styles {
     pub(crate) fn default_palette() -> Self {
@@ -46,6 +46,10 @@ impl Styles {
             #[cfg(not(target_os = "windows"))]
             cache_style: colour!(FIFTH_COLOUR),
             swap_style: colour!(SECOND_COLOUR),
+            #[cfg(target_os = "linux")]
+            zram_style: colour!(Color::Yellow),
+            #[cfg(target_os = "linux")]
+            zswap_style: colour!(Color::Cyan),
             #[cfg(feature = "zfs")]
             arc_style: colour!(THIRD_COLOUR),
             #[cfg(feature = "gpu")]
@@ -76,6 +80,7 @@ impl Styles {
             invalid_query_style: colour!(Color::Red),
             disabled_text_style: colour!(Color::DarkGray),
             border_type: BorderType::Plain,
+            bar_type: BarType::default(),
             #[cfg(target_os = "linux")]
             thread_text_style: colour!(Color::Green),
         }
@@ -107,6 +112,10 @@ impl Styles {
             #[cfg(not(target_os = "windows"))]
             cache_style: colour!(Color::LightRed),
             swap_style: colour!(Color::Red),
+            #[cfg(target_os = "linux")]
+            zram_style: colour!(Color::Magenta),
+            #[cfg(target_os = "linux")]
+            zswap_style: colour!(Color::Cyan),
             #[cfg(feature = "zfs")]
             arc_style: colour!(Color::LightBlue),
             #[cfg(feature = "gpu")]

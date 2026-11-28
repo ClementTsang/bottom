@@ -35,6 +35,8 @@ temp_graph_colour_styles = [
 ram_colour = "light magenta"
 cache_colour = "light red"
 swap_colour = "light yellow"
+zram_colour = "light green"
+zswap_colour = "light blue"
 arc_colour = "light cyan"
 gpu_colours = ["light blue", "light red", "cyan", "green", "blue", "red"]
 
@@ -64,3 +66,4 @@ text = { colour = "gray" }
 selected_text = { colour = "black", bg_colour = "light blue" }
 disabled_text = { colour = "dark gray" }
 bg_colour = "black"
+bar_type = "block"

@@ -4,14 +4,11 @@ Various parts of the bottom can be styled, using either built-in themes or custo
 
 ## Precedence
 
-As there are a few ways styles can be applied to bottom, the order of which styles are prioritized are, in order of
-highest precedence to lowest precedence:
+An explicitly selected built-in theme is used as-is rather than being combined with component-level styles from the config.
+This applies to built-in themes selected via command-line args and to `theme`, `theme_dark`, or `theme_light` in the config.
 
-1. Built-in themes set via command-line args (e.g. `btm --theme gruvbox`)
-2. Custom themes set via config file
-3. Built-in themes set via config file
-
-If nothing is set, it will fall back to the default theme.
+Component-level styles from the config are applied when using the detected default theme, or when `theme_dark` or
+`theme_light` is set to `"custom"`. If no theme is set, bottom uses the detected default theme.
 
 ## Built-in styles
 
@@ -34,6 +31,37 @@ To set the theme using the config file:
 ```toml
 [styles]
 theme = "gruvbox"
+```
+
+### Automatic dark/light theme switching
+
+bottom can automatically detect your terminal's background colour (dark or light) and switch to the appropriate theme at startup. This is enabled by default, as if the config
+was set like:
+
+```toml
+[styles]
+theme = "auto"
+theme_dark = "default"
+theme_light = "default-light"
+```
+
+You can also use the special value `"custom"` for either `theme_dark` or `theme_light` to use your custom colour
+palette from the config file for that mode.
+
+If you only want to force a specific mode (e.g. always dark regardless of terminal background), set `theme` to
+`"dark"` or `"light"`:
+
+```toml
+[styles]
+theme = "dark"
+theme_dark = "nord"
+```
+
+Alternatively, you can just directly set the theme like so:
+
+```toml
+[styles]
+theme = "nord"
 ```
 
 ## Custom styling
@@ -115,6 +143,16 @@ selected_text = "#fff"
 
 ### Configuration
 
+#### Theme
+
+These can be set under `[styles]`:
+
+| Config field  | Details                                                                                         | Examples                        |
+| ------------- | ----------------------------------------------------------------------------------------------- | ------------------------------- |
+| `theme`       | A built-in theme name, or `"auto"`, `"dark"`, `"light"` for dark/light detection                | `theme = "auto"`                |
+| `theme_dark`  | Theme to use for dark backgrounds or when `theme = "dark"`; use `"custom"` for custom palette   | `theme_dark = "nord"`           |
+| `theme_light` | Theme to use for light backgrounds or when `theme = "light"`; use `"custom"` for custom palette | `theme_light = "default-light"` |
+
 #### CPU
 
 These can be set under `[styles.cpu]`:
@@ -142,6 +180,8 @@ These can be set under `[styles.memory]`:
 | `ram_colour`   | The colour of the RAM label and graph line                                     | `ram_colour = "Red"`                     |
 | `cache_colour` | The colour of the cache label and graph line. Does not do anything on Windows. | `cache_colour = "#ffffff"`               |
 | `swap_colour`  | The colour of the swap label and graph line                                    | `swap_colour = "255, 0, 255"`            |
+| `zram_colour`  | The colour of the zram label and graph line. Only works on Linux.              | `zram_colour = "Green"`                  |
+| `zswap_colour` | The colour of the zswap label and graph line. Only works on Linux.             | `zswap_colour = "Cyan"`                  |
 | `arc_colour`   | The colour of the ARC label and graph line                                     | `arc_colour = "Blue"`                    |
 | `gpu_colours`  | Colour of each GPU's memory label and graph line. Read in order.               | `gpu_colours = ["Red", "Blue", "Green"]` |
 
@@ -187,13 +227,14 @@ These can be set under `[styles.graphs]`:
 
 These can be set under `[styles.widgets]`:
 
-| Config field             | Details                                                                                      | Examples                                                                |
-| ------------------------ | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `border_colour`          | The colour of the widgets' borders                                                           | `border_colour = "white"`                                               |
-| `selected_border_colour` | The colour of a widget's borders when the widget is selected                                 | `selected_border_colour = "white"`                                      |
-| `widget_title`           | Text styling for a widget's title                                                            | `widget_title = { colour = "black", bg_colour = "blue", bold = true }`  |
-| `bg_colour`              | The background colour of the widgets.                                                        | `bg_colour = "black"`                                                   |
-| `text`                   | Text styling for text in general                                                             | `text = { colour = "black", bg_colour = "blue", bold = true }`          |
-| `selected_text`          | Text styling for text when representing something that is selected                           | `selected_text = { colour = "black", bg_colour = "blue", bold = true }` |
-| `disabled_text`          | Text styling for text when representing something that is disabled                           | `disabled_text = { colour = "black", bg_colour = "blue", bold = true }` |
-| `thread_text`            | Text styling for text when representing process threads. Only usable on Linux at the moment. | `thread_text = { colour = "green", bg_colour = "blue", bold = true }`   |
+| Config field             | Details                                                                                                    | Examples                                                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `border_colour`          | The colour of the widgets' borders                                                                         | `border_colour = "white"`                                               |
+| `selected_border_colour` | The colour of a widget's borders when the widget is selected                                               | `selected_border_colour = "white"`                                      |
+| `widget_title`           | Text styling for a widget's title                                                                          | `widget_title = { colour = "black", bg_colour = "blue", bold = true }`  |
+| `bg_colour`              | The background colour of the widgets                                                                       | `bg_colour = "black"`                                                   |
+| `text`                   | Text styling for text in general                                                                           | `text = { colour = "black", bg_colour = "blue", bold = true }`          |
+| `selected_text`          | Text styling for text when representing something that is selected                                         | `selected_text = { colour = "black", bg_colour = "blue", bold = true }` |
+| `disabled_text`          | Text styling for text when representing something that is disabled                                         | `disabled_text = { colour = "black", bg_colour = "blue", bold = true }` |
+| `thread_text`            | Text styling for text when representing process thread, only usable on Linux at the moment                 | `thread_text = { colour = "green", bg_colour = "blue", bold = true }`   |
+| `bar_type`               | What to fill bar widgets with (e.g. basic CPU/memory); either `"pipe"` (default), `"block"`, or `"square"` | `bar_type = "block"`                                                    |

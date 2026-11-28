@@ -1,10 +1,10 @@
-use tui::{
+use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
 };
 
 use crate::{
-    app::{App, data::StoredData, layout_manager::WidgetDirection},
+    app::{App, data::InnerData, layout_manager::WidgetDirection},
     canvas::{
         Painter,
         components::{
@@ -42,12 +42,12 @@ impl Painter {
             }
 
             // Update draw loc in widget map
-            if app_state.should_get_widget_bounds() {
-                if let Some(bottom_widget) = app_state.widget_map.get_mut(&widget_id) {
-                    bottom_widget.top_left_corner = Some((draw_loc.x, draw_loc.y));
-                    bottom_widget.bottom_right_corner =
-                        Some((draw_loc.x + draw_loc.width, draw_loc.y + draw_loc.height));
-                }
+            if app_state.should_get_widget_bounds()
+                && let Some(bottom_widget) = app_state.widget_map.get_mut(&widget_id)
+            {
+                bottom_widget.top_left_corner = Some((draw_loc.x, draw_loc.y));
+                bottom_widget.bottom_right_corner =
+                    Some((draw_loc.x + draw_loc.width, draw_loc.y + draw_loc.height));
             }
         } else {
             let graph_width = draw_loc.width - legend_width;
@@ -118,7 +118,7 @@ impl Painter {
     }
 
     fn generate_points<'a>(
-        &self, cpu_widget_state: &'a CpuWidgetState, data: &'a StoredData, show_avg_cpu: bool,
+        &self, cpu_widget_state: &'a CpuWidgetState, data: &'a InnerData, show_avg_cpu: bool,
     ) -> Vec<GraphData<'a>> {
         let show_avg_offset = if show_avg_cpu { AVG_POSITION } else { 0 };
         let current_scroll_position = cpu_widget_state.table.state.current_index;
@@ -127,7 +127,8 @@ impl Painter {
         let time = &data.time_series_data.time;
 
         if current_scroll_position == ALL_POSITION {
-            // This case ensures the other cases cannot have the position be equal to 0.
+            // This case ensures the other cases cannot have the position be
+            // equal to 0.
 
             cpu_points
                 .iter()
@@ -145,9 +146,9 @@ impl Painter {
                 .rev()
                 .collect()
         } else if let Some(CpuData { .. }) = cpu_entries.get(current_scroll_position - 1) {
-            // We generally subtract one from current scroll position because of the all
-            // entry. TODO: Do this a bit better (e.g. we can just do if let
-            // Some(_) = cpu_points.get())
+            // We generally subtract one from current scroll position because of
+            // the all entry. TODO: Do this a bit better (e.g. we
+            // can just do if let Some(_) = cpu_points.get())
 
             let style = if show_avg_cpu && current_scroll_position == AVG_POSITION {
                 self.styles.avg_cpu_colour
@@ -241,8 +242,8 @@ impl Painter {
             .widget_states
             .get_mut(&(widget_id - 1))
         {
-            // TODO: This line (and the one above, see caller) is pretty dumb but I guess
-            // needed for now. Refactor if possible!
+            // TODO: This line (and the one above, see caller) is pretty dumb
+            // but I guess needed for now. Refactor if possible!
             cpu_widget_state.is_legend_hidden = false;
 
             let is_on_widget = widget_id == app_state.current_widget.widget_id;

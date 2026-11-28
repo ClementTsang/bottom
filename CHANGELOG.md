@@ -18,9 +18,162 @@ Versioning for this project is based on [Semantic Versioning](https://semver.org
 
 That said, these are more guidelines rather than hard rules, though the project will generally try to follow them.
 
+<!--TODO: Make the changelog order standardized with features, changes, bugs, other -->
+
 ---
 
-## [0.13.0] - Unreleased
+## 0.16.0 - Unreleased
+
+### Features
+
+- [#2263](https://github.com/ClementTsang/bottom/pull/2263): Add pop-out process command viewer.
+- [#2323](https://github.com/ClementTsang/bottom/pull/2323): Allow setting a custom terminal name.
+- [#2325](https://github.com/ClementTsang/bottom/pull/2325): Add hostname template to terminal title option.
+- [#2326](https://github.com/ClementTsang/bottom/pull/2326): Add basic non-NVIDIA GPU support for non-Linux operating systems using sysinfo's new GPU API.
+- [#2328](https://github.com/ClementTsang/bottom/pull/2328): Add natural sorting options for the process, disk, and temperature widgets.
+- [#2329](https://github.com/ClementTsang/bottom/pull/2329): Add a GPU usage graph widget.
+- [#1843](https://github.com/ClementTsang/bottom/pull/1843): Automatically switch between light and dark themes based on terminal background colour.
+- [#2340](https://github.com/ClementTsang/bottom/pull/2340): Add basic zram usage display on Linux.
+- [#2347](https://github.com/ClementTsang/bottom/pull/2347): Add basic zswap usage display on Linux.
+
+### Changes
+
+- [#2296](https://github.com/ClementTsang/bottom/pull/2296): Better truncate CPU usage strings with small widths.
+
+### Bug Fixes
+
+- [#2300](https://github.com/ClementTsang/bottom/pull/2300): Fix dialog screens not blocking certain user events.
+- [#2298](https://github.com/ClementTsang/bottom/pull/2298): Fix hidden table columns shifting the widths of later columns and header clicks.
+- [#2329](https://github.com/ClementTsang/bottom/pull/2329): Fix `--default_widget_type` not accepting `memory`, `temp_graph`, `temperature_graph`, and `disk_io_graph`.
+
+### Other
+
+- [#2302](https://github.com/ClementTsang/bottom/pull/2302): Make the `aarch64-pc-windows-gnullvm` target statically linked.
+- [#2304](https://github.com/ClementTsang/bottom/pull/2304): Enable same-version upgrades for the Windows MSI installer.
+- [#2314](https://github.com/ClementTsang/bottom/pull/2314): Update sysinfo to 0.40.3.
+
+## 0.15.0 - 2026-10-31 🎃
+
+### Features
+
+- [#2239](https://github.com/ClementTsang/bottom/pull/2239): Initial Intel GPU support for Linux to get process GPU usage.
+- [#2245](https://github.com/ClementTsang/bottom/pull/2245): Support solid bars using block and square characters via `styles.widgets.bar_type`.
+- [#2236](https://github.com/ClementTsang/bottom/pull/2236): Add configurable binary disk capacity units for disk widget usage.
+- [#2251](https://github.com/ClementTsang/bottom/pull/2251): Add configurable binary disk capacity units for disk widget I/O.
+- [#2224](https://github.com/ClementTsang/bottom/pull/2224): Add swap column for processes for Linux.
+
+### Changes
+
+- [#2260](https://github.com/ClementTsang/bottom/pull/2260): Enable scrollbars by default.
+- [#2266](https://github.com/ClementTsang/bottom/pull/2266): Show decimal places for disk usage info.
+
+### Bug Fixes
+
+- [#2225](https://github.com/ClementTsang/bottom/pull/2225): Fix waking up NVIDIA GPUs when getting stats on Linux.
+- [#2261](https://github.com/ClementTsang/bottom/pull/2261): Fix scrollbars not drawing when height of bar was 2 or less.
+- [#2279](https://github.com/ClementTsang/bottom/pull/2279): Fix an abort (SIGABRT) if the terminal is gone when exiting.
+- [#2284](https://github.com/ClementTsang/bottom/pull/2284): Fix bracketed paste not being supported on Windows 7/8 causing btm to panic on startup.
+- [#2293](https://github.com/ClementTsang/bottom/pull/2293): Fix older Windows compatibility by disabling the underline feature in ratatui.
+
+### Other
+
+- [#2227](https://github.com/ClementTsang/bottom/pull/2227): Add missing documentation around disk I/O graph.
+- [#2233](https://github.com/ClementTsang/bottom/pull/2233): Add user-level installation scope for Windows MSI installer.
+- [#2237](https://github.com/ClementTsang/bottom/pull/2237): Use `WixUI_Advanced` for better installation scope selection in Windows MSI installer.
+- [#2290](https://github.com/ClementTsang/bottom/pull/2290): Add Windows aarch64-gnullvm build target.
+
+## 0.14.9 - 2026-08-27
+
+### Bug Fixes
+
+- [#2207](https://github.com/ClementTsang/bottom/pull/2207): Fix typo in `--help` flag.
+- [#2210](https://github.com/ClementTsang/bottom/pull/2210): Fix handling Linux cmdline values that don't have null byte separators.
+
+### Features
+
+- [#2199](https://github.com/ClementTsang/bottom/pull/2199): Add option to show zeroed total network usage on startup.
+
+## 0.14.8 - 2026-08-13
+
+### Bug Fixes
+
+- [#2191](https://github.com/ClementTsang/bottom/pull/2191): Fix close logic when pressing enter in sort menu.
+- [#2195](https://github.com/ClementTsang/bottom/pull/2195): Fix cgroups v1 swap collection around sentinel max value.
+
+### Other
+
+- [#2194](https://github.com/ClementTsang/bottom/pull/2194): Fix schema links + link generation.
+
+## 0.14.7 - 2026-07-27
+
+### Features
+
+- [#2174](https://github.com/ClementTsang/bottom/pull/2174): Support setting default sort order in config.
+
+### Other
+
+- [#2167](https://github.com/ClementTsang/bottom/pull/2167): Remove filedescriptor hack used to suppress false-positive stderr messages for older versions of FreeBSD.
+- [#2177](https://github.com/ClementTsang/bottom/pull/2177): Fix `.deb` packaging CI job using a newer version of Ubuntu, breaking backwards compatibility.
+
+## 0.14.6 - 2026-07-20
+
+### Bug Fixes
+
+- [#2162](https://github.com/ClementTsang/bottom/pull/2162): Fix incorrect column headers missing shortcut hints in the processes widget.
+- [#2163](https://github.com/ClementTsang/bottom/pull/2163): Fix incorrect bound length for comm parentheses searching.
+
+## 0.14.5 - 2026-07-18
+
+### Bug Fixes
+
+- [#2144](https://github.com/ClementTsang/bottom/pull/2144): Fix bug with Linux signals 34 or higher being off by 2.
+- [#2145](https://github.com/ClementTsang/bottom/pull/2145): Fix parsing issue certain comm entries to be missing.
+- [#2146](https://github.com/ClementTsang/bottom/pull/2146): Fix draw bug with the pipe gauge in basic mode if the value was 100%.
+- [#2150](https://github.com/ClementTsang/bottom/pull/2150): Fix missing deserialize options for read/write columns in the disk widget.
+- [#2152](https://github.com/ClementTsang/bottom/pull/2152): Fix first disk I/O value reported at startup being way too high.
+
+## 0.14.4 - 2026-07-09
+
+### Bug Fixes
+
+- [#2131](https://github.com/ClementTsang/bottom/pull/2131): Fix the config not accepting `Memory`, `Memory%`, `Total Read`, and `Total Write` process column aliases that the config schema advertised.
+- [#2132](https://github.com/ClementTsang/bottom/pull/2132): Fix 'Q' not working as a quit shortcut.
+
+## 0.14.3 - 2026-07-01
+
+### Other
+
+- [#2119](https://github.com/ClementTsang/bottom/pull/2119): Add workaround for draw behaviour that caused Kitty with `cursor_trail` to occasionally use more CPU.
+
+## 0.14.2 - 2026-06-27
+
+### Other
+
+- [#2109](https://github.com/ClementTsang/bottom/pull/2109): Relocate the schema generation tool to avoid it interfering with `cargo install`.
+
+## 0.14.1 - 2026-06-22
+
+### Other
+
+- [#2096](https://github.com/ClementTsang/bottom/pull/2096): Fix documentation suggestions around `memory_graph`.
+- [#2102](https://github.com/ClementTsang/bottom/pull/2102): Mention memory/network alias in deprecation warnings.
+
+## 0.14.0 - 2026-06-20
+
+### Bug Fixes
+
+- [#2093](https://github.com/ClementTsang/bottom/pull/2093): Fix memory collection using cgroup v1 sentinel max as total.
+
+### Features
+
+- [#2055](https://github.com/ClementTsang/bottom/pull/2055): Add UFS disk I/O counters for FreeBSD.
+
+### Other
+
+- [#2052](https://github.com/ClementTsang/bottom/pull/2052): Update minimum Rust version to 1.95.0.
+- [#2055](https://github.com/ClementTsang/bottom/pull/2055): Use sysinfo for disk I/O for FreeBSD.
+
+## [0.13.0] - 2026-06-19
 
 ### Bug Fixes
 
@@ -43,6 +196,7 @@ That said, these are more guidelines rather than hard rules, though the project 
 - [#1791](https://github.com/ClementTsang/bottom/pull/1791), [#2072](https://github.com/ClementTsang/bottom/pull/2072): Add support for using a short name for the GPU in memory usage.
 - [#2073](https://github.com/ClementTsang/bottom/pull/2073): Add disk I/O time series graph.
 - [#2081](https://github.com/ClementTsang/bottom/pull/2081): Add disk usage time series graph.
+- [#2088](https://github.com/ClementTsang/bottom/pull/2088): Add option to show unmounted disks on Linux.
 
 ### Changes
 
@@ -67,7 +221,7 @@ That said, these are more guidelines rather than hard rules, though the project 
 - [#2009](https://github.com/ClementTsang/bottom/pull/2009): Configure CI job to publish to crates.io.
 - [#2037](https://github.com/ClementTsang/bottom/pull/2037): Update AMD GPU names list.
 
-## [0.12.3] - 2026-01-01
+## [0.12.3] - 2026-01-01 🥳
 
 ### Bug Fixes
 

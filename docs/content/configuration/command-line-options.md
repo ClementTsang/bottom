@@ -5,25 +5,32 @@ see information on these options by running `btm -h`, or run `btm --help` to dis
 
 ## General Options
 
-| Option                              | Behaviour                                                  |
-| ----------------------------------- | ---------------------------------------------------------- |
-| `--autohide_time`                   | Temporarily shows the time scale in graphs.                |
-| `-b`, `--basic`                     | Hides graphs and uses a more basic look.                   |
-| `-C`, `--config_location <PATH>`    | Sets the location of the config file.                      |
-| `-t`, `--default_time_value <TIME>` | Default time value for graphs.                             |
-| `--default_widget_count <N>`        | Sets the N'th selected widget type as the default.         |
-| `--default_widget_type <WIDGET>`    | Sets the default widget type. Use --help for more info.    |
-| `--disable_click`                   | Disables mouse clicks.                                     |
-| `--disable_keys`                    | Disables keyboard shortcuts, INCLUDING the ones that stop  |
-|                                     | bottom.                                                    |
-| `-m`, `--dot_marker`                | Uses a dot marker for graphs.                              |
-| `-e`, `--expanded`                  | Expand the default widget upon starting the app.           |
-| `--hide_time`                       | Hides the time scale from being shown.                     |
-| `-r`, `--rate <TIME>`               | Sets how often data is refreshed.                          |
-| `--retention <TIME>`                | How far back data will be stored up to.                    |
-| `--show_table_scroll_position`      | Shows the list scroll position tracker in the widget title |
-|                                     | for table widgets.                                         |
-| `-d`, `--time_delta <TIME>`         | The amount of time changed upon zooming.                   |
+| Option                              | Behaviour                                                                                                  |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `--terminal_title`                  | Sets a custom string displayed in the terminal title; add `{hostname}` to substitute it for your hostname. |
+| `--autohide_time`                   | Temporarily shows the time scale in graphs.                                                                |
+| `-b`, `--basic`                     | Hides graphs and uses a more basic look.                                                                   |
+| `-C`, `--config_location <PATH>`    | Sets the location of the config file.                                                                      |
+| `-t`, `--default_time_value <TIME>` | Default time value for graphs.                                                                             |
+| `--default_widget_count <N>`        | Sets the N'th selected widget type as the default.                                                         |
+| `--default_widget_type <WIDGET>`    | Sets the default widget type. Use --help for more info.                                                    |
+| `--disable_click`                   | Disables mouse clicks.                                                                                     |
+| `--disable_keys`                    | Disables keyboard shortcuts, INCLUDING the ones that stop                                                  |
+|                                     | bottom.                                                                                                    |
+| `-m`, `--dot_marker`                | Uses a dot marker for graphs.                                                                              |
+| `-e`, `--expanded`                  | Expand the default widget upon starting the app.                                                           |
+| `--hide_time`                       | Hides the time scale from being shown.                                                                     |
+| `-r`, `--rate <TIME>`               | Sets how often data is refreshed.                                                                          |
+| `--retention <TIME>`                | How far back data will be stored up to.                                                                    |
+| `--show_table_scroll_position`      | Shows the list scroll position tracker in the widget title                                                 |
+|                                     | for table widgets.                                                                                         |
+| `-d`, `--time_delta <TIME>`         | The amount of time changed upon zooming.                                                                   |
+
+## Disk Options
+
+| Option                     | Behaviour                                                                                                |
+| -------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `--disk_use_binary_prefix` | Displays the disk widget with binary prefixes (e.g. GiB, MiB) instead of decimal prefixes (e.g. GB, MB). |
 
 ## Process Options
 
@@ -71,14 +78,15 @@ see information on these options by running `btm -h`, or run `btm --help` to dis
 
 ## Network Options
 
-| Option                        | Behaviour                                               |
-| ----------------------------- | ------------------------------------------------------- |
-| `--network_legend <POSITION>` | Where to place the legend for the network chart widget. |
-| `--network_use_bytes`         | Displays the network widget using bytes.                |
-| `--network_use_binary_prefix` | Displays the network widget with binary prefixes.       |
-| `--network_use_log`           | Displays the network widget with a log scale.           |
-| `--show_packets`              | Displays packet rate and average packet size info.      |
-| `--use_old_network_legend`    | Uses a separate network legend.                         |
+| Option                        | Behaviour                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `--network_legend <POSITION>` | Where to place the legend for the network chart widget.                                                |
+| `--network_use_bytes`         | Displays the network widget using bytes.                                                               |
+| `--network_use_binary_prefix` | Displays the network widget binary prefixes (e.g. GiB, MiB) instead of decimal prefixes (e.g. GB, MB). |
+| `--network_use_log`           | Displays the network widget with a log scale.                                                          |
+| `--show_packets`              | Displays packet rate and average packet size info.                                                     |
+| `--use_old_network_legend`    | Uses a separate network legend.                                                                        |
+| `--network_start_zeroed`      | Show total network usage from app startup rather than on boot.                                         |
 
 ## Battery Options
 
@@ -94,9 +102,13 @@ see information on these options by running `btm -h`, or run `btm --help` to dis
 
 ## Style Options
 
-| Option             | Behaviour                                                          |
-| ------------------ | ------------------------------------------------------------------ |
-| `--theme <SCHEME>` | Use a built-in colour theme, use '--help' for info on the colours. |
+| Option                   | Behaviour                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------- |
+| `--theme <SCHEME>`       | Use a built-in colour theme, or `auto`/`dark`/`light` for dark/light detection. |
+| `--theme_dark <SCHEME>`  | Theme for dark backgrounds (or when `--theme dark` is set).                     |
+| `--theme_light <SCHEME>` | Theme for light backgrounds (or when `--theme light` is set).                   |
+
+Use `--help` for more info on the colour themes and options.
 
 ## Other Options
 

@@ -2,45 +2,47 @@
 
 use std::{io, time::Duration};
 
-use cfg_if::cfg_if;
 use itertools::Itertools;
-use sysinfo::{ProcessStatus, System};
+use sysinfo::ProcessStatus;
 
 use super::{ProcessHarvest, process_status_str};
 #[cfg(target_os = "macos")]
 use crate::collection::processes::macos::sysctl_bindings;
 use crate::{
-    collection::{Pid, error::CollectionResult, processes::UserTable},
+    collection::{DataCollector, Pid, error::CollectionResult},
     utils::int_hash::IntHashMap,
 };
 
 fn get_nice(pid: Pid) -> i32 {
     // SAFETY: getpriority takes no user pointers; pid is passed as a value
     // and errors are reported via the return value.
-    cfg_if! {
-        if #[cfg(target_os = "freebsd")] {
-            unsafe { libc::getpriority(libc::PRIO_PROCESS, pid) }
-        } else if #[cfg(target_os = "macos")] {
-            unsafe { libc::getpriority(libc::PRIO_PROCESS, pid as u32) }
-        } else {
-            0
-        }
+    cfg_select! {
+        target_os = "freebsd" => unsafe { libc::getpriority(libc::PRIO_PROCESS, pid) },
+        target_os = "macos" => unsafe { libc::getpriority(libc::PRIO_PROCESS, pid as u32) },
+        _ => 0,
     }
 }
 
 fn get_priority(pid: Pid) -> i32 {
-    cfg_if! {
-        if #[cfg(target_os = "macos")] {
+    cfg_select! {
+        target_os = "macos" => {
             if let Ok(kinfo) = sysctl_bindings::kinfo_process(pid) {
                 kinfo.kp_proc.p_priority as i32
             } else {
                 0
             }
-        } else if #[cfg(target_os = "freebsd")] {
-            use libc::{c_int, c_void};
+        }
+        target_os = "freebsd" => {
             use std::{mem, ptr};
 
-            let mib = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid as c_int];
+            use libc::{c_int, c_void};
+
+            let mib = [
+                libc::CTL_KERN,
+                libc::KERN_PROC,
+                libc::KERN_PROC_PID,
+                pid as c_int,
+            ];
             let mut kp: libc::kinfo_proc = unsafe { mem::zeroed() };
             let mut size = mem::size_of::<libc::kinfo_proc>();
 
@@ -59,18 +61,29 @@ fn get_priority(pid: Pid) -> i32 {
                 )
             };
 
-            if ret == 0 { kp.ki_pri.pri_level as i32 } else { 0 }
-        } else {
-            0
+            if ret == 0 {
+                kp.ki_pri.pri_level as i32
+            } else {
+                0
+            }
         }
+        _ => 0,
     }
 }
 
 pub(crate) trait UnixProcessExt {
     fn sysinfo_process_data(
-        sys: &System, use_current_cpu_total: bool, unnormalized_cpu: bool, total_memory: u64,
-        user_table: &mut UserTable,
+        collector: &mut DataCollector,
     ) -> CollectionResult<Vec<ProcessHarvest>> {
+        let sys = &collector.sys.system;
+        let use_current_cpu_total = collector.use_current_cpu_total;
+        let unnormalized_cpu = collector.unnormalized_cpu;
+
+        let total_memory = collector.total_memory();
+        #[cfg(feature = "gpu")]
+        let total_gpu_mem = collector.gpus_total_mem.unwrap_or(0);
+
+        let user_table = &mut collector.user_table;
         let mut process_vector: Vec<ProcessHarvest> = Vec::new();
         let process_hashmap = sys.processes();
         let cpu_usage = sys.global_cpu_usage() / 100.0;
@@ -141,6 +154,7 @@ pub(crate) trait UnixProcessExt {
                 },
                 mem_usage: process_val.memory(),
                 virtual_mem: process_val.virtual_memory(),
+                swap_bytes: None,
                 cpu_usage_percent: process_cpu_usage,
                 read_per_sec: disk_usage.read_bytes,
                 write_per_sec: disk_usage.written_bytes,
@@ -155,11 +169,19 @@ pub(crate) trait UnixProcessExt {
                     Duration::from_secs(process_val.run_time())
                 },
                 #[cfg(feature = "gpu")]
-                gpu_mem: 0,
+                gpu_mem: process_val.gpu_memory().unwrap_or(0),
                 #[cfg(feature = "gpu")]
-                gpu_mem_percent: 0.0,
+                gpu_mem_percent: if total_gpu_mem > 0 {
+                    (process_val.gpu_memory().unwrap_or(0) as f64 / total_gpu_mem as f64 * 100.0)
+                        as f32
+                } else {
+                    0.0
+                },
                 #[cfg(feature = "gpu")]
-                gpu_util: 0,
+                gpu_util: process_val
+                    .gpu_usage()
+                    .map(|u| u.clamp(0.0, 100.0) as u32)
+                    .unwrap_or(0),
                 #[cfg(unix)]
                 nice,
                 priority,
@@ -203,9 +225,9 @@ pub(crate) trait UnixProcessExt {
 }
 
 fn convert_process_status_to_char(status: ProcessStatus) -> char {
-    // TODO: Based on https://github.com/GuillaumeGomez/sysinfo/blob/baa46efb46d82f21b773088603720262f4a34646/src/unix/freebsd/process.rs#L13?
-    cfg_if::cfg_if! {
-        if #[cfg(target_os = "macos")] {
+    // Based on https://github.com/GuillaumeGomez/sysinfo/blob/baa46efb46d82f21b773088603720262f4a34646/src/unix/freebsd/process.rs#L13?
+    cfg_select! {
+        target_os = "macos" => {
             // SAFETY: These are all const and should be valid characters.
             const SIDL: char = unsafe { char::from_u32_unchecked(libc::SIDL) };
 
@@ -227,11 +249,16 @@ fn convert_process_status_to_char(status: ProcessStatus) -> char {
                 ProcessStatus::Sleep => SSLEEP,
                 ProcessStatus::Stop => SSTOP,
                 ProcessStatus::Zombie => SZOMB,
-                _ => '?'
+                _ => '?',
             }
-        } else if #[cfg(target_os = "freebsd")] {
+        }
+        target_os = "freebsd" => {
             const fn assert_u8(val: libc::c_char) -> u8 {
-                if val < 0 { panic!("there was an invalid i8 constant that is supposed to be a char") } else { val as u8 }
+                if val < 0 {
+                    panic!("there was an invalid i8 constant that is supposed to be a char")
+                } else {
+                    val as u8
+                }
             }
 
             const SIDL: u8 = assert_u8(libc::SIDL);
@@ -250,10 +277,9 @@ fn convert_process_status_to_char(status: ProcessStatus) -> char {
                 ProcessStatus::Zombie => SZOMB as char,
                 ProcessStatus::Dead => SWAIT as char,
                 ProcessStatus::LockBlocked => SLOCK as char,
-                _ => '?'
+                _ => '?',
             }
-        } else {
-            '?'
         }
+        _ => '?',
     }
 }

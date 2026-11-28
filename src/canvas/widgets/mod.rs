@@ -1,8 +1,8 @@
 use std::time::{Duration, Instant};
 
+use ratatui::style::Style;
 use rustc_hash::FxHashMap;
 use timeless::data::ChunkedData;
-use tui::style::Style;
 
 use crate::{
     collection::network::NetworkHarvest, utils::data_units::convert_bytes, widgets::DiskWidgetData,
@@ -13,6 +13,8 @@ pub mod cpu_graph;
 pub mod disk_io_graph;
 pub mod disk_space_graph;
 pub mod disk_table;
+#[cfg(feature = "gpu")]
+pub mod gpu_graph;
 pub mod mem_basic;
 pub mod mem_graph;
 pub mod network_basic;
@@ -58,7 +60,9 @@ pub(super) fn has_data_in_window<F: Copy + Default + Into<f64>>(
         .is_some_and(|(t, _)| *t >= oldest)
 }
 
-/// Helper struct to hold packet-related data
+/// Helper struct to hold packet-related data.
+///
+/// TODO: Probably should move this yeah?
 pub(super) struct PacketInfo {
     /// Current received packet rate.
     pub(super) rx_packet_rate: u64,

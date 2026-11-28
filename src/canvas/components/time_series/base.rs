@@ -1,8 +1,7 @@
 use std::{borrow::Cow, time::Instant};
 
 use concat_string::concat_string;
-use timeless::data::ChunkedData;
-use tui::{
+use ratatui::{
     Frame,
     layout::{Constraint, Rect},
     style::Style,
@@ -10,6 +9,7 @@ use tui::{
     text::{Line, Span},
     widgets::{BorderType, GraphType},
 };
+use timeless::data::ChunkedData;
 
 use crate::canvas::{components::time_series::*, drawing_utils::widget_block};
 
@@ -22,6 +22,7 @@ pub(crate) struct GraphData<'a, F = f64> {
     values: Option<&'a ChunkedData<F>>,
     style: Style,
     name: Option<Cow<'a, str>>,
+    name_fallback: Option<Cow<'a, str>>,
 }
 
 impl<'a, F> GraphData<'a, F> {
@@ -42,6 +43,12 @@ impl<'a, F> GraphData<'a, F> {
 
     pub fn name(mut self, name: Cow<'a, str>) -> Self {
         self.name = Some(name);
+        self
+    }
+
+    /// The name to use in the legend instead if `name` wouldn't fit.
+    pub fn name_fallback(mut self, name_fallback: Cow<'a, str>) -> Self {
+        self.name_fallback = Some(name_fallback);
         self
     }
 }
@@ -109,7 +116,8 @@ pub struct TimeGraph<'a> {
 impl TimeGraph<'_> {
     /// Generates the [`Axis`] for the x-axis.
     fn generate_x_axis(&self) -> Axis<'_> {
-        // Due to how we display things, we need to adjust the time bound values.
+        // Due to how we display things, we need to adjust the time bound
+        // values.
         let adjusted_x_bounds = AxisBound::Min(self.x_min);
 
         if self.hide_x_labels {
@@ -155,8 +163,8 @@ impl TimeGraph<'_> {
     pub fn draw<F: Copy + Default + Into<f64>>(
         &self, f: &mut Frame<'_>, draw_loc: Rect, graph_data: Vec<GraphData<'_, F>>,
     ) {
-        // TODO: (points_rework_v1) can we reduce allocations in the underlying graph by
-        // saving some sort of state?
+        // TODO: (points_rework_v1) can we reduce allocations in the underlying
+        // graph by saving some sort of state?
 
         let x_axis = self.generate_x_axis();
         let y_axis = self.generate_y_axis();
@@ -208,6 +216,7 @@ fn create_dataset<F: Copy + Default + Into<f64>>(data: GraphData<'_, F>) -> Data
         values,
         style,
         name,
+        name_fallback,
     } = data;
 
     let Some(values) = values else {
@@ -219,8 +228,14 @@ fn create_dataset<F: Copy + Default + Into<f64>>(data: GraphData<'_, F>) -> Data
         .data(time, values)
         .graph_type(GraphType::Line);
 
-    if let Some(name) = name {
+    let dataset = if let Some(name) = name {
         dataset.name(name)
+    } else {
+        dataset
+    };
+
+    if let Some(name_fallback) = name_fallback {
+        dataset.name_fallback(name_fallback)
     } else {
         dataset
     }
@@ -230,7 +245,7 @@ fn create_dataset<F: Copy + Default + Into<f64>>(data: GraphData<'_, F>) -> Data
 mod test {
     use std::borrow::Cow;
 
-    use tui::{
+    use ratatui::{
         style::{Color, Style},
         symbols::Marker,
         text::Span,

@@ -1,11 +1,17 @@
 use std::time::Instant;
 
-use tui::{
+use ratatui::{
     Frame,
     layout::{Constraint, Rect},
     style::Style,
 };
 
+#[cfg(target_os = "linux")]
+use super::mem_basic::compressed_fraction_label;
+#[cfg(feature = "gpu")]
+use crate::collection::duplicate_gpu_names;
+#[cfg(target_os = "linux")]
+use crate::collection::memory::CompressedMemData;
 use crate::{
     app::{App, data::Values},
     canvas::{
@@ -34,22 +40,46 @@ fn memory_legend_label(name: &str, data: Option<&MemData>) -> String {
     }
 }
 
-/// Get graph data.
+/// Convert compressed memory info into a legend label that shows both
+/// compressed and uncompressed usage. Also returns a fallback label for use if
+/// the box is too small.
+#[cfg(target_os = "linux")]
+fn compressed_legend_label(
+    name: &str, data: Option<CompressedMemData>,
+) -> (String, Option<String>) {
+    match data {
+        Some(data) => (
+            format!(
+                "{name}:{:3.0}%   {}",
+                data.usage.percentage(),
+                compressed_fraction_label(&data)
+            ),
+            Some(memory_legend_label(name, Some(&data.usage))),
+        ),
+        None => (memory_legend_label(name, None), None),
+    }
+}
+
+/// Get graph data. `label_fn` returns the legend label, and optionally a
+/// shorter label to use if the main label doesn't fit.
 #[inline]
 fn graph_data<'a>(
-    out: &mut Vec<GraphData<'a>>, name: &str, last_harvest: Option<&'a MemData>,
+    out: &mut Vec<GraphData<'a>>, label_fn: impl FnOnce() -> (String, Option<String>),
     time: &'a [Instant], values: &'a Values, style: Style,
 ) {
+    // TODO: Make this if not visible instead...?
     if !values.no_elements() {
-        let label = memory_legend_label(name, last_harvest).into();
+        let (label, fallback) = label_fn();
+        let graph_data = GraphData::default()
+            .name(label.into())
+            .time(time)
+            .values(values)
+            .style(style);
 
-        out.push(
-            GraphData::default()
-                .name(label)
-                .time(time)
-                .values(values)
-                .style(style),
-        );
+        out.push(match fallback {
+            Some(fallback) => graph_data.name_fallback(fallback.into()),
+            None => graph_data,
+        });
     }
 }
 
@@ -64,15 +94,27 @@ impl Painter {
                 mem_state.graph.state_mut().autohide_timer_mut(),
                 draw_loc,
             );
+
             let graph_data = {
                 let mut size = 1;
                 let data = app_state.data_store.get_data();
 
-                // TODO: is this optimization really needed...? This just pre-allocates a vec,
-                // but it'll probably never be that big...
+                // TODO: is this optimization really needed...? This just
+                // pre-allocates a vec, but it'll probably never
+                // be that big...
 
                 if data.swap_harvest.is_some() {
                     size += 1; // add capacity for SWAP
+                }
+                #[cfg(target_os = "linux")]
+                {
+                    if data.zram_harvest.is_some() {
+                        size += 1; // add capacity for ZRAM
+                    }
+
+                    if data.zswap_harvest.is_some() {
+                        size += 1;
+                    }
                 }
                 #[cfg(feature = "zfs")]
                 {
@@ -89,11 +131,11 @@ impl Painter {
                 let time_series = &data.time_series_data;
                 let time = &time_series.time;
 
-                // TODO: Add a "no data" option here/to time graph if there is no entries
+                // TODO: Add a "no data" option here/to time graph if there is
+                // no entries
                 graph_data(
                     &mut points,
-                    "RAM",
-                    data.ram_harvest.as_ref(),
+                    || (memory_legend_label("RAM", data.ram_harvest.as_ref()), None),
                     time,
                     &time_series.ram,
                     self.styles.ram_style,
@@ -101,19 +143,59 @@ impl Painter {
 
                 graph_data(
                     &mut points,
-                    "SWP",
-                    data.swap_harvest.as_ref(),
+                    || (memory_legend_label("SWP", data.swap_harvest.as_ref()), None),
                     time,
                     &time_series.swap,
                     self.styles.swap_style,
                 );
 
+                #[cfg(target_os = "linux")]
+                {
+                    // TODO: Maybe include compression ratio too?
+                    graph_data(
+                        &mut points,
+                        // TODO: Maybe make this "ZRAM" once we figure out
+                        // lining up things better
+                        || {
+                            compressed_legend_label(
+                                "ZRM",
+                                data.zram_harvest
+                                    .as_ref()
+                                    .and_then(|z| z.compressed_mem_data()),
+                            )
+                        },
+                        time,
+                        &time_series.zram_mem,
+                        self.styles.zram_style,
+                    );
+
+                    graph_data(
+                        &mut points,
+                        || {
+                            compressed_legend_label(
+                                "ZSW",
+                                data.zswap_harvest
+                                    .as_ref()
+                                    .and_then(|z| z.compressed_mem_data()),
+                            )
+                        },
+                        time,
+                        &time_series.zswap_mem,
+                        self.styles.zswap_style,
+                    );
+                }
+
                 #[cfg(not(target_os = "windows"))]
                 {
                     graph_data(
                         &mut points,
-                        "CACHE", // TODO: Figure out how to line this up better
-                        data.cache_harvest.as_ref(),
+                        // TODO: Figure out how to line this up better
+                        || {
+                            (
+                                memory_legend_label("CACHE", data.cache_harvest.as_ref()),
+                                None,
+                            )
+                        },
                         time,
                         &time_series.cache_mem,
                         self.styles.cache_style,
@@ -124,8 +206,7 @@ impl Painter {
                 {
                     graph_data(
                         &mut points,
-                        "ARC",
-                        data.arc_harvest.as_ref(),
+                        || (memory_legend_label("ARC", data.arc_harvest.as_ref()), None),
                         time,
                         &time_series.arc_mem,
                         self.styles.arc_style,
@@ -136,41 +217,49 @@ impl Painter {
                 {
                     let mut colour_index = 0;
                     let gpu_styles = &self.styles.gpu_colours;
-                    let short_gpu_names = app_state.app_config_fields.short_gpu_names;
-                    let gpu_count = data.gpu_harvest.len();
+                    let short_gpu_names = app_state.app_config_fields.mem_short_gpu_names;
+                    let gpu_count = time_series.gpu_mem.len();
+                    let duplicate_names = duplicate_gpu_names(time_series.gpu_mem.keys());
 
-                    for (gpu_index, (name, harvest)) in data.gpu_harvest.iter().enumerate() {
-                        if let Some(gpu_data) = data.time_series_data.gpu_mem.get(name) {
-                            let style = {
-                                if gpu_styles.is_empty() {
-                                    Style::default()
-                                } else {
-                                    let colour = gpu_styles[colour_index % gpu_styles.len()];
-                                    colour_index += 1;
-
-                                    colour
-                                }
-                            };
-
-                            let display_name = if short_gpu_names {
-                                if gpu_count == 1 {
-                                    "GPU".to_string()
-                                } else {
-                                    format!("GPU{gpu_index}")
-                                }
-                            } else {
-                                name.clone()
-                            };
-
-                            graph_data(
-                                &mut points,
-                                &display_name,
-                                Some(harvest),
-                                time,
-                                gpu_data,
-                                style,
-                            );
+                    for (gpu_index, (key, gpu_data)) in time_series.gpu_mem.iter().enumerate() {
+                        if gpu_data.no_elements() {
+                            continue;
                         }
+
+                        let style = {
+                            if gpu_styles.is_empty() {
+                                Style::default()
+                            } else {
+                                let colour = gpu_styles[colour_index % gpu_styles.len()];
+                                colour_index += 1;
+
+                                colour
+                            }
+                        };
+
+                        let display_name = if short_gpu_names {
+                            if gpu_count == 1 {
+                                "GPU".to_string()
+                            } else {
+                                format!("GPU{gpu_index}")
+                            }
+                        } else {
+                            key.display_name(duplicate_names.contains(key.name.as_str()))
+                                .into_owned()
+                        };
+
+                        let label = match data.gpu_harvest.iter().find(|(k, _)| k == key) {
+                            Some((_, harvest)) => memory_legend_label(&display_name, Some(harvest)),
+                            None => display_name,
+                        };
+
+                        points.push(
+                            GraphData::default()
+                                .name(label.into())
+                                .time(time)
+                                .values(gpu_data)
+                                .style(style),
+                        );
                     }
                 }
 
