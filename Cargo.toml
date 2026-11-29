@@ -151,6 +151,9 @@ tempfile = { version = "3.27.0", default-features = false }
 [target.'cfg(all(target_arch = "x86_64", target_os = "linux"))'.dev-dependencies]
 portable-pty = "0.9.0"
 
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+portable-pty = "0.9.0"
+
 [build-dependencies]
 clap = { version = "4.6.6", features = ["default", "cargo", "wrap_help", "derive"] }
 clap_complete = "4.6.9"
