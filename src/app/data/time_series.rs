@@ -304,10 +304,12 @@ impl TimeSeriesData {
     pub fn update_disk_io(
         &mut self, disks: &[DiskWidgetData], filter: &Option<Filter>, show_unmounted: bool,
     ) {
+        let sample_index = self.time.len().saturating_sub(1);
         update_keyed_disk_series(
             &mut self.disk_io_read,
             disks,
             filter,
+            sample_index,
             Some(show_unmounted),
             |disk| disk.io_read_rate_bytes.map(|v| v as f64),
         );
@@ -315,6 +317,7 @@ impl TimeSeriesData {
             &mut self.disk_io_write,
             disks,
             filter,
+            sample_index,
             Some(show_unmounted),
             |disk| disk.io_write_rate_bytes.map(|v| v as f64),
         );
@@ -323,10 +326,12 @@ impl TimeSeriesData {
     /// Update disk space time series using already-computed data from
     /// [`DiskWidgetData`]. Devices not present in `disks` get a break inserted.
     pub fn update_disk_space(&mut self, disks: &[DiskWidgetData], filter: &Option<Filter>) {
+        let sample_index = self.time.len().saturating_sub(1);
         update_keyed_disk_series(
             &mut self.disk_used_percent,
             disks,
             filter,
+            sample_index,
             None,
             |disk| match (disk.used_bytes, disk.summed_total_bytes) {
                 (Some(used), Some(total)) if total > 0 => Some(used as f64 / total as f64 * 100.0),
@@ -426,7 +431,8 @@ impl TimeSeriesData {
 /// in `disks`.
 fn update_keyed_disk_series(
     map: &mut HashMap<String, ChunkedData<f64>>, disks: &[DiskWidgetData], filter: &Option<Filter>,
-    show_unmounted: Option<bool>, mut value: impl FnMut(&DiskWidgetData) -> Option<f64>,
+    sample_index: usize, show_unmounted: Option<bool>,
+    mut value: impl FnMut(&DiskWidgetData) -> Option<f64>,
 ) {
     let mut not_visited: HashSet<String> = map.keys().cloned().collect();
 
@@ -446,15 +452,17 @@ fn update_keyed_disk_series(
         not_visited.remove(&disk.name);
 
         let entry = map.entry(disk.name.clone()).or_default();
-        match value(disk) {
-            Some(v) => entry.push(v),
-            None => entry.insert_break(),
+        while entry.length() < sample_index {
+            entry.try_push(None);
         }
+        entry.try_push(value(disk));
     }
 
     for name in not_visited {
         if let Some(entry) = map.get_mut(&name) {
-            entry.insert_break();
+            while entry.length() <= sample_index {
+                entry.try_push(None);
+            }
         }
     }
 }
@@ -472,4 +480,55 @@ fn prune_keyed_series<F>(map: &mut HashMap<String, ChunkedData<F>>, end: usize) 
             true
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn disk_data(used_bytes: Option<u64>) -> DiskWidgetData {
+        DiskWidgetData {
+            use_binary_prefix: false,
+            name: "disk".to_string(),
+            mount_point: "/mnt/data".to_string(),
+            free_bytes: None,
+            used_bytes,
+            total_bytes: Some(100),
+            summed_total_bytes: Some(100),
+            io_read_rate_bytes: None,
+            io_write_rate_bytes: None,
+        }
+    }
+
+    #[test]
+    fn disk_space_series_stays_aligned_across_missing_samples() {
+        let mut data = TimeSeriesData::default();
+        let filter = None;
+
+        for _ in 0..3 {
+            data.time.push(Instant::now());
+        }
+        data.update_disk_space(&[disk_data(Some(25))], &filter);
+
+        data.time.push(Instant::now());
+        data.update_disk_space(&[disk_data(None)], &filter);
+
+        data.time.push(Instant::now());
+        data.update_disk_space(&[disk_data(Some(50))], &filter);
+
+        data.time.push(Instant::now());
+        data.update_disk_space(&[], &filter);
+
+        data.time.push(Instant::now());
+        data.update_disk_space(&[disk_data(Some(75))], &filter);
+
+        let series = &data.disk_used_percent["disk"];
+        let indexed_values: Vec<_> = series
+            .iter_with_index()
+            .map(|(index, value)| (index, *value))
+            .collect();
+
+        assert_eq!(indexed_values, vec![(2, 25.0), (4, 50.0), (6, 75.0)]);
+        assert_eq!(series.length(), data.time.len());
+    }
 }

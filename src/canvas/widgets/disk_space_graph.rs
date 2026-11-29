@@ -2,6 +2,7 @@ use ratatui::{
     Frame,
     layout::{Constraint, Rect},
 };
+use timeless::data::ChunkedData;
 
 use crate::{
     app::App,
@@ -65,11 +66,13 @@ impl Painter {
                         legend_type.display_name(name, mount_map.get(name.as_str()).copied());
 
                     let is_active = mount_map.contains_key(name.as_str());
-                    let label = if is_active {
-                        let pct = values.last().copied().unwrap_or(0.0);
-                        format!("{display_name}: {pct:.1}%").into()
-                    } else {
-                        format!("{display_name}: N/A").into()
+                    let current_pct = times
+                        .len()
+                        .checked_sub(1)
+                        .and_then(|index| latest_value_at_index(values, index));
+                    let label = match (is_active, current_pct) {
+                        (true, Some(pct)) => format!("{display_name}: {pct:.1}%").into(),
+                        _ => format!("{display_name}: N/A").into(),
                     };
 
                     GraphData::default()
@@ -110,5 +113,29 @@ impl Painter {
             widget.bottom_right_corner =
                 Some((draw_loc.x + draw_loc.width, draw_loc.y + draw_loc.height));
         }
+    }
+}
+
+fn latest_value_at_index(values: &ChunkedData<f64>, index: usize) -> Option<f64> {
+    values
+        .iter_with_index()
+        .next_back()
+        .filter(|(value_index, _)| *value_index == index)
+        .map(|(_, value)| *value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_current_sample_does_not_reuse_old_value() {
+        let mut values = ChunkedData::default();
+        values.try_push(Some(45.0));
+
+        assert_eq!(latest_value_at_index(&values, 0), Some(45.0));
+
+        values.try_push(None);
+        assert_eq!(latest_value_at_index(&values, 1), None);
     }
 }
