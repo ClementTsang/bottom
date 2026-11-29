@@ -62,7 +62,6 @@ path = "src/bin/main.rs"
 doc = false
 
 [features]
-# Used for general release builds.
 battery = ["dep:starship-battery"]
 musl_alloc = ["dep:mimalloc"]
 nvidia = ["gpu", "dep:nvml-wrapper"]
