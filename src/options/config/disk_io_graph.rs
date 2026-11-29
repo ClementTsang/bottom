@@ -14,6 +14,19 @@ pub enum DiskGraphLegend {
     Mount,
 }
 
+impl DiskGraphLegend {
+    /// The name to show for a device: its mount point if requested and
+    /// available, the device name otherwise.
+    pub fn display_name<'a>(&self, name: &'a str, mount_point: Option<&'a str>) -> &'a str {
+        match self {
+            DiskGraphLegend::Disk => name,
+            DiskGraphLegend::Mount => mount_point
+                .filter(|mount_point| !mount_point.is_empty())
+                .unwrap_or(name),
+        }
+    }
+}
+
 /// Disk I/O graph configuration.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[cfg_attr(feature = "generate_schema", derive(schemars::JsonSchema))]
@@ -41,4 +54,18 @@ pub(crate) struct DiskIoGraphConfig {
     /// Whether to include block devices that aren't currently mounted
     /// (currently Linux only). Defaults to false.
     pub(crate) include_unmounted: Option<bool>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mount_legend_falls_back_to_device_name_when_mount_is_empty() {
+        assert_eq!(DiskGraphLegend::Mount.display_name("sda", Some("")), "sda");
+        assert_eq!(
+            DiskGraphLegend::Mount.display_name("sda", Some("/mnt/data")),
+            "/mnt/data"
+        );
+    }
 }

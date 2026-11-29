@@ -742,7 +742,7 @@ pub struct StyleArgs {
             "Specify a theme to use when the terminal has a dark background or 'theme' is set to 'dark'
             Defaults to using the 'default' theme. In addition, if you have a custom theme defined, you can
             use 'custom' to set that as your preferred dark theme instead.
-            
+
             Note that if both this argument is used and a theme is set in the configuration
             file, the argument will take precedence."
         },

@@ -383,6 +383,8 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
     let mut temp_graph_state_map: FxHashMap<u64, TempGraphWidgetState> = FxHashMap::default();
     let mut disk_state_map: FxHashMap<u64, DiskTableWidget> = FxHashMap::default();
     let mut disk_io_graph_state_map: FxHashMap<u64, DiskIoGraphWidgetState> = FxHashMap::default();
+    let mut disk_space_graph_state_map: FxHashMap<u64, DiskSpaceGraphWidgetState> =
+        FxHashMap::default();
     #[cfg(feature = "gpu")]
     let mut gpu_graph_state_map: FxHashMap<u64, GpuGraphWidgetState> = FxHashMap::default();
     #[cfg(feature = "battery")]
@@ -438,12 +440,23 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
     let memory_legend_position = get_memory_legend_position(args, config)?;
     let temperature_legend_position = get_temperature_legend_position(config)?;
     let disk_io_legend_position = get_disk_io_legend_position(config)?;
+    let disk_space_legend_position = get_config_legend_position(
+        config
+            .disk_space_graph
+            .as_ref()
+            .and_then(|cfg| cfg.legend_position.as_ref()),
+        "disk_space_graph.legend_position",
+    )?;
     #[cfg(feature = "gpu")]
     let gpu_usage_legend_position = get_gpu_usage_legend_position(config)?;
-
     let disk_io_name_filter = match &config.disk_io_graph {
         Some(cfg) => get_ignore_list(&cfg.name_filter)
             .context("Update 'disk_io_graph.name_filter' in your config file")?,
+        None => None,
+    };
+    let disk_space_name_filter = match &config.disk_space_graph {
+        Some(cfg) => get_ignore_list(&cfg.name_filter)
+            .context("Update 'disk_space_graph.name_filter' in your config file")?,
         None => None,
     };
     let disk_show_unmounted = config
@@ -562,6 +575,7 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
             .unwrap_or_default(),
         temperature_legend_position,
         disk_io_legend_position,
+        disk_space_legend_position,
         disk_show_unmounted,
         disk_use_binary_prefix: args.disk.disk_use_binary_prefix
             || config
@@ -753,6 +767,18 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
                                 ),
                             );
                         }
+                        DiskSpaceGraph => {
+                            let legend = config
+                                .disk_space_graph
+                                .as_ref()
+                                .and_then(|c| c.legend.clone())
+                                .unwrap_or_default();
+
+                            disk_space_graph_state_map.insert(
+                                widget.widget_id,
+                                DiskSpaceGraphWidgetState::new(ts_config, autohide_timer, legend),
+                            );
+                        }
                         GpuUsageGraph => {
                             #[cfg(feature = "gpu")]
                             gpu_graph_state_map.insert(
@@ -816,6 +842,7 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
         use_temp: used_widget_set.contains(&Temp),
         use_temp_graph: used_widget_set.contains(&TempGraph),
         use_disk_io_graph: used_widget_set.contains(&DiskIoGraph),
+        use_disk_space_graph: used_widget_set.contains(&DiskSpaceGraph),
         use_battery: used_widget_set.contains(&Battery),
     };
 
@@ -857,6 +884,7 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
         temp_graph_state: TempGraphStates::init(temp_graph_state_map),
         disk_state: DiskState::init(disk_state_map),
         disk_io_graph_state: DiskIoGraphStates::init(disk_io_graph_state_map),
+        disk_space_graph_state: DiskSpaceGraphStates::init(disk_space_graph_state_map),
         #[cfg(feature = "battery")]
         battery_state: AppBatteryState::init(battery_state_map),
         basic_table_widget_state,
@@ -874,6 +902,7 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
         temp_filter: temp_sensor_filter,
         temp_graph_filter: temp_graph_sensor_filter,
         disk_io_graph_filter: disk_io_name_filter,
+        disk_space_graph_filter: disk_space_name_filter,
         net_filter: net_interface_filter,
     };
     let is_expanded = expanded && !use_basic_mode;
@@ -1517,6 +1546,14 @@ fn get_disk_io_legend_position(config: &Config) -> OptionResult<Option<LegendPos
         "disk_io_graph.legend_position",
         None,
     )
+}
+
+/// Parse a legend position that is only configurable through the config file
+/// (no CLI argument or deprecated fallback).
+fn get_config_legend_position(
+    cfg: Option<&String>, setting: &'static str,
+) -> OptionResult<Option<LegendPosition>> {
+    parse_legend_position(None, cfg, None, setting, None)
 }
 
 #[cfg(feature = "gpu")]

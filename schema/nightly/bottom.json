@@ -35,6 +35,16 @@
         }
       ]
     },
+    "disk_space_graph": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DiskSpaceGraphConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "flags": {
       "anyOf": [
         {
@@ -424,6 +434,57 @@
         },
         "write_colours": {
           "description": "Colour of each disk's write rate graph line. Read in order.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/ColourStr"
+          }
+        }
+      }
+    },
+    "DiskSpaceGraphConfig": {
+      "description": "Disk space graph configuration.",
+      "type": "object",
+      "properties": {
+        "legend": {
+          "description": "Whether to label legend entries by device name or mount point. Defaults to disk name.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiskGraphLegend"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "legend_position": {
+          "description": "Where to position the legend within the widget.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name_filter": {
+          "description": "An optional list of device names to include or exclude.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IgnoreList"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "DiskSpaceGraphStyle": {
+      "description": "Styling specific to the disk space graph widget.",
+      "type": "object",
+      "properties": {
+        "colours": {
+          "description": "Colour of each disk's used-space graph line. Read in order.",
           "type": [
             "array",
             "null"
@@ -1412,6 +1473,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/DiskIoGraphStyle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "disk_space_graph": {
+          "description": "Styling for the disk space graph widget.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiskSpaceGraphStyle"
             },
             {
               "type": "null"

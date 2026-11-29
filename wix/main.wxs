@@ -33,7 +33,7 @@
       Scope='perUserOrMachine' makes this a dual-purpose package: it can install
       per-machine (elevated, into Program Files) or per-user (non-elevated, into
       %LocalAppData%).
-      
+
       Note that winget's user scope drives the per-user path silently via MSIINSTALLPERUSER=1
     -->
     <Package
@@ -219,7 +219,7 @@
         <Property Id='ARPHELPLINK' Value='https://bottom.pages.dev/stable'/>
         <Property Id='ApplicationFolderName' Value='bottom'/>
         <Property Id='WixAppFolder' Value='WixPerMachineFolder'/>
-  
+
         <CustomAction Id='OverridePerMachineFolder'
             Property='WixPerMachineFolder'
             Value='[ProgramFiles64Folder][ApplicationFolderName]'

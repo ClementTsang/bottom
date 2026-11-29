@@ -941,6 +941,7 @@ pub enum BottomWidgetType {
     TempGraph,
     Disk,
     DiskIoGraph,
+    DiskSpaceGraph,
     GpuUsageGraph,
     BasicCpu,
     BasicMem,
@@ -959,7 +960,7 @@ impl BottomWidgetType {
         use BottomWidgetType::*;
         matches!(
             self,
-            Cpu | Net | Mem | TempGraph | DiskIoGraph | GpuUsageGraph
+            Cpu | Net | Mem | TempGraph | DiskIoGraph | DiskSpaceGraph | GpuUsageGraph
         )
     }
 
@@ -972,6 +973,7 @@ impl BottomWidgetType {
             Proc => "Processes",
             Temp => "Temperature",
             Disk => "Disks",
+            DiskSpaceGraph => "Disk Space",
             Battery => "Battery",
             TempGraph => "Temperature",
             GpuUsageGraph => "GPU",
@@ -994,6 +996,7 @@ impl std::str::FromStr for BottomWidgetType {
             "temp_graph" | "temperature_graph" => Ok(BottomWidgetType::TempGraph),
             "disk" => Ok(BottomWidgetType::Disk),
             "disk_io_graph" => Ok(BottomWidgetType::DiskIoGraph),
+            "disk_space_graph" => Ok(BottomWidgetType::DiskSpaceGraph),
             #[cfg(feature = "gpu")]
             "gpu" => Ok(BottomWidgetType::GpuUsageGraph),
             "empty" => Ok(BottomWidgetType::Empty),
@@ -1009,6 +1012,7 @@ impl std::str::FromStr for BottomWidgetType {
                     "temp_graph, temperature_graph",
                     "disk",
                     "disk_io_graph",
+                    "disk_space_graph",
                     #[cfg(feature = "gpu")]
                     "gpu",
                     #[cfg(feature = "battery")]
@@ -1050,5 +1054,6 @@ pub struct UsedWidgets {
     pub use_temp: bool,
     pub use_temp_graph: bool,
     pub use_disk_io_graph: bool,
+    pub use_disk_space_graph: bool,
     pub use_battery: bool,
 }

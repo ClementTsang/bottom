@@ -26,7 +26,7 @@ I've personally used a few tools for profiling:
   static ALLOC: dhat::Alloc = dhat::Alloc
 
   //...
-  
+
   let _profiler = dhat::Profiler::new_heap();
   ```
 

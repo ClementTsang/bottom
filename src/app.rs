@@ -92,6 +92,7 @@ pub struct AppConfigFields {
     pub default_disk_sort_mode: SortMode,
     pub temperature_legend_position: Option<LegendPosition>,
     pub disk_io_legend_position: Option<LegendPosition>,
+    pub disk_space_legend_position: Option<LegendPosition>,
     pub disk_show_unmounted: bool,
     pub disk_use_binary_prefix: bool,
     pub disk_io_graph_show_unmounted: bool,
@@ -109,6 +110,7 @@ pub struct DataFilters {
     pub temp_filter: Option<Filter>,
     pub temp_graph_filter: Option<Filter>,
     pub disk_io_graph_filter: Option<Filter>,
+    pub disk_space_graph_filter: Option<Filter>,
     pub net_filter: Option<Filter>,
 }
 

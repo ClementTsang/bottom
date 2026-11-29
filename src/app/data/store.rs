@@ -244,10 +244,16 @@ impl InnerData {
             })
             .unwrap_or_default();
 
-        if let Some(disks) = data.disks
-            && let Some(io) = data.io
-        {
-            self.eat_disks(disks, io, harvested_time, settings.disk_use_binary_prefix);
+        if let Some(disks) = data.disks {
+            // Disk space only needs the usage data, while I/O rates additionally
+            // need `data.io`. Keep them separate so a missing I/O harvest doesn't
+            // also stop the disk space graph from updating.
+            self.eat_disks(
+                disks,
+                data.io,
+                harvested_time,
+                settings.disk_use_binary_prefix,
+            );
 
             if used_widgets.use_disk_io_graph {
                 self.time_series_data.update_disk_io(
@@ -255,6 +261,11 @@ impl InnerData {
                     &filters.disk_io_graph_filter,
                     settings.disk_io_graph_show_unmounted,
                 );
+            }
+
+            if used_widgets.use_disk_space_graph {
+                self.time_series_data
+                    .update_disk_space(&self.disk_harvest, &filters.disk_space_graph_filter);
             }
         }
 
@@ -273,8 +284,9 @@ impl InnerData {
         self.last_update_time = harvested_time;
     }
 
+    // TODO: There's a spike on the first hit. We should probably fix this and the index issue.
     fn eat_disks(
-        &mut self, disks: Vec<DiskHarvest>, io: IoHarvest, harvested_time: Instant,
+        &mut self, disks: Vec<DiskHarvest>, io: Option<IoHarvest>, harvested_time: Instant,
         use_binary_prefix: bool,
     ) {
         let time_since_last_harvest = harvested_time
@@ -318,7 +330,7 @@ impl InnerData {
                 continue;
             };
 
-            let io_device = {
+            let io_device = io.as_ref().and_then(|io| {
                 #[cfg(target_os = "macos")]
                 {
                     use std::sync::OnceLock;
@@ -346,7 +358,7 @@ impl InnerData {
                 {
                     io.get(checked_name)
                 }
-            };
+            });
 
             let (mut io_read_rate_bytes, mut io_write_rate_bytes) = (None, None);
             if let Some(Some(io_device)) = io_device {
