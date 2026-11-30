@@ -68,17 +68,18 @@
 
 As (yet another) process/system visualization and management application, bottom supports the typical features:
 
-- Graphical visualization widgets for:
-  - [CPU usage](https://bottom.pages.dev/nightly/usage/widgets/cpu-graph/) over time, at an average and per-core level
-  - [RAM and swap usage](https://bottom.pages.dev/nightly/usage/widgets/memory-graph/) over time
-  - [Network I/O usage](https://bottom.pages.dev/nightly/usage/widgets/network-graph/) over time
-  - [Temperature](https://bottom.pages.dev/nightly/usage/widgets/temperature-graph/) over time
-  - [Disk I/O usage](https://bottom.pages.dev/nightly/usage/widgets/disk-io-graph/) over time
+- Graphical visualization widgets for data over time, like:
+  - [CPU usage](https://bottom.pages.dev/nightly/usage/widgets/cpu-graph/) at an average and per-core level
+  - [RAM, swap, cache, and VRAM usage](https://bottom.pages.dev/nightly/usage/widgets/memory-graph/)
+  - [Network I/O](https://bottom.pages.dev/nightly/usage/widgets/network-graph/)
+  - [Temperature](https://bottom.pages.dev/nightly/usage/widgets/temperature-graph/)
+  - [Disk I/O](https://bottom.pages.dev/nightly/usage/widgets/disk-io-graph/)
+  - [GPU usage](https://bottom.pages.dev/nightly/usage/widgets/gpu-graph/)
 
-  with support for zooming in/out the current time interval displayed.
+  with support for increasing and decreasing the current time interval displayed.
 
 - Widgets for displaying info about:
-  - [Disk capacity/usage](https://bottom.pages.dev/nightly/usage/widgets/disk/)
+  - [Disk capacity, usage, and I/O](https://bottom.pages.dev/nightly/usage/widgets/disk/)
   - [Temperature sensors](https://bottom.pages.dev/nightly/usage/widgets/temperature-table/)
   - [Battery usage](https://bottom.pages.dev/nightly/usage/widgets/battery/)
 
@@ -88,15 +89,16 @@ As (yet another) process/system visualization and management application, bottom
 
 - [Cross-platform support](https://github.com/ClementTsang/bottom#support) for Linux, macOS, and Windows, with more planned in the future.
 
-- [Customizable behaviour](https://bottom.pages.dev/nightly/configuration/command-line-options/) that can be controlled with command-line options or a config file, such as:
-  - Custom and built-in colour themes
-  - Customizing widget behaviour
-  - Changing the layout of widgets
-  - Filtering out entries in some widgets
+- Customizable behaviour that can be controlled with [command-line options](https://bottom.pages.dev/nightly/configuration/command-line-options/)
+  or a [config file](https://bottom.pages.dev/nightly/configuration/config-file/), such as:
+  - [Custom and built-in colour themes](https://bottom.pages.dev/nightly/configuration/config-file/styling/)
+  - Customizing widget behaviour, such as [filtering entries](https://bottom.pages.dev/nightly/configuration/config-file/disk-table/#filtering-entries),
+    [changing columns](https://bottom.pages.dev/nightly/configuration/config-file/processes/#columns), etc.
+  - [Changing the layout of widgets](https://bottom.pages.dev/nightly/configuration/config-file/layout/)
 
-- And more:
+- And other stuff, like:
   - [An htop-inspired basic mode](https://bottom.pages.dev/nightly/usage/basic-mode/)
-  - [Expansion to focus on just one widget](https://bottom.pages.dev/nightly/usage/general-usage/#expansion)
+  - [Focusing on a single widget](https://bottom.pages.dev/nightly/usage/general-usage/#expansion)
 
 You can find more details in [the documentation](https://bottom.pages.dev/nightly/usage/general-usage/).
 
