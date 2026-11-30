@@ -297,8 +297,8 @@ fn read_proc(
             priority: stat.priority,
             #[cfg(target_os = "linux")]
             num_threads: {
-                // Thread rows report 0 so that summing a process with its threads
-                // doesn't count the threads twice.
+                // Thread rows report 0 so that summing a process with its
+                // threads doesn't count the threads twice.
                 if thread_parent.is_some() {
                     Some(0)
                 } else {
