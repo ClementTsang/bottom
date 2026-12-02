@@ -124,7 +124,7 @@ pub fn sysinfo_process_data(
         let pid = process.pid().as_u32();
         let priority = get_priority(pid).unwrap_or(0);
 
-        let uid = process.user_id().map(|uid| uid.into());
+        let uid = process.user_id().cloned().map(|uid| uid.into());
         let user = process
             .user_id()
             .and_then(|uid| users.get_user_by_id(uid).map(|user| user.name().into()));
