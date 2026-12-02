@@ -8,7 +8,6 @@ use std::{
 };
 
 use anyhow::anyhow;
-use libc::uid_t;
 use rustix::{
     fd::OwnedFd,
     fs::{Mode, OFlags},
@@ -17,7 +16,7 @@ use rustix::{
 
 use crate::collection::{
     page_size,
-    processes::{Pid, linux::is_str_numeric},
+    processes::{Pid, Uid, linux::is_str_numeric},
 };
 
 #[inline]
@@ -281,7 +280,7 @@ fn get_swap_bytes(f: File, buffer: &mut String) -> anyhow::Result<u64> {
 /// Core documentation based on [proc's manpages](https://man7.org/linux/man-pages/man5/proc.5.html).
 pub(crate) struct Process {
     pub pid: Pid,
-    pub uid: Option<uid_t>,
+    pub uid: Option<Uid>,
     pub stat: Stat,
     pub io: Option<Io>,
     pub cmdline: Option<String>,
@@ -334,7 +333,7 @@ impl Process {
         let uid = {
             let metadata = rustix::fs::fstat(&pid_dir);
             match metadata {
-                Ok(md) => Some(md.st_uid),
+                Ok(md) => Some(md.st_uid.into()),
                 Err(_) => None,
             }
         };

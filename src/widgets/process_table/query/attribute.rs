@@ -68,7 +68,7 @@ impl ProcessAttribute {
                 Some(user) => re.is_match(user),
                 None => re.is_match("N/A"),
             },
-            ProcessAttribute::Uid(re) => match process.uid {
+            ProcessAttribute::Uid(re) => match &process.uid {
                 Some(uid) => re.is_match(uid.to_string().as_str()),
                 None => re.is_match("N/A"),
             },

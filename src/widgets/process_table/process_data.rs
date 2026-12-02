@@ -278,7 +278,7 @@ impl ProcWidgetData {
             process_state: process.process_state.0,
             process_char: process.process_state.1,
             user: process.user.clone(),
-            uid: process.uid,
+            uid: process.uid.clone(),
             num_similar: 1,
             disabled: false,
             time: process.time,
@@ -365,6 +365,7 @@ impl ProcWidgetData {
                 .unwrap_or_else(|| "N/A".to_string()),
             ProcColumn::Uid => self
                 .uid
+                .as_ref()
                 .map(|uid| uid.to_string())
                 .unwrap_or_else(|| "N/A".to_string()),
             ProcColumn::Time => format_time(self.time),
@@ -421,6 +422,7 @@ impl DataToCell<ProcColumn> for ProcWidgetData {
                 .unwrap_or_else(|| "N/A".into()),
             ProcColumn::Uid => self
                 .uid
+                .as_ref()
                 .map(|uid| uid.to_string().into())
                 .unwrap_or_else(|| "N/A".into()),
             ProcColumn::Time => format_time(self.time).into(),

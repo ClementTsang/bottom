@@ -56,17 +56,39 @@ cfg_select! {
 pub type Bytes = u64;
 
 cfg_select! {
-    target_os = "windows" => {
+    target_family = "windows" => {
         /// Windows UID (a SID; we reimport sysinfo's).
-        pub type Uid = sysinfo::Uid;
+        type InnerUid = sysinfo::Uid;
     }
     unix => {
         /// Unix UID, pulled from libc.
-        pub type Uid = libc::uid_t;
+        type InnerUid = libc::uid_t;
     }
-    _ => {
-        /// A fallback just in case.
-        pub type Uid = u32;
+    _ => {}
+}
+
+/// A user ID.
+#[derive(Debug, Clone, PartialEq, PartialOrd)]
+pub struct Uid {
+    inner: InnerUid,
+}
+
+impl From<InnerUid> for Uid {
+    fn from(inner: InnerUid) -> Self {
+        Self { inner }
+    }
+}
+
+impl Uid {
+    /// Returns the inner UID.
+    pub fn inner(&self) -> InnerUid {
+        self.inner
+    }
+}
+
+impl std::fmt::Display for Uid {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.inner)
     }
 }
 
