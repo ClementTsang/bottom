@@ -169,6 +169,7 @@ Note all keywords are case-insensitive. To search for a process/command that col
 | `tread` <br/> `t.read`          | `tread <= 1024 gb`                    | Matches the total read column in terms of bytes; supports comparison operators   |
 | `twrite` <br/> `t.write`        | `twrite > 1024 tb`                    | Matches the total write column in terms of bytes; supports comparison operators  |
 | `user`                          | `user=root`                           | Matches by user; supports regex                                                  |
+| `uid`                           | `uid=1000`                            | Matches by UID (SID on Windows); supports regex                                  |
 | `state`                         | `state=running`                       | Matches by state; supports regex                                                 |
 | `threads`                       | `threads > 10`                        | Matches the threads column; supports comparison operators (Linux/macOS only)     |
 | `()`                            | `(<COND 1> AND <COND 2>) OR <COND 3>` | Group together a condition                                                       |
