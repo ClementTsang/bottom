@@ -139,7 +139,7 @@ pub(crate) trait UnixProcessExt {
                 let ps = process_val.status();
                 (process_status_str(ps), convert_process_status_to_char(ps))
             };
-            let uid = process_val.user_id().map(|u| **u);
+            let uid = process_val.user_id().map(|u| (**u).into());
             let pid = process_val.pid().as_u32() as Pid;
             let nice = get_nice(pid);
             let priority = get_priority(pid);
