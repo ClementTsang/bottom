@@ -143,7 +143,7 @@ pub fn sysinfo_process_data(
             total_read: disk_usage.total_read_bytes,
             total_write: disk_usage.total_written_bytes,
             process_state,
-            uid: process.user_id().cloned(),
+            uid: process.user_id().map(|uid| uid.into()).cloned(),
             user: process
                 .user_id()
                 .and_then(|uid| users.get_user_by_id(uid).map(|user| user.name().into())),

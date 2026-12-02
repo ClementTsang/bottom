@@ -88,7 +88,14 @@ impl Uid {
 
 impl std::fmt::Display for Uid {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.inner)
+        cfg_select! {
+            target_family = "windows" => {
+                write!(f, "{}", *self.inner)
+            }
+            unix => {
+                write!(f, "{}", self.inner)
+            }
+        }
     }
 }
 
