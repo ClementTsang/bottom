@@ -164,7 +164,7 @@ pub(crate) trait UnixProcessExt {
                 total_write: disk_usage.total_written_bytes,
                 process_state,
                 uid,
-                user: uid.and_then(|uid| user_table.uid_to_username(uid).ok()),
+                user: uid.and_then(|uid| user_table.uid_to_username(uid.inner()).ok()),
                 time: if process_val.start_time() == 0 {
                     Duration::ZERO
                 } else {

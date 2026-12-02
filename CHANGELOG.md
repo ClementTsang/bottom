@@ -33,8 +33,9 @@ That said, these are more guidelines rather than hard rules, though the project 
 - [#1843](https://github.com/ClementTsang/bottom/pull/1843): Automatically switch between light and dark themes based on terminal background colour.
 - [#2340](https://github.com/ClementTsang/bottom/pull/2340): Add basic zram usage display for Linux.
 - [#2347](https://github.com/ClementTsang/bottom/pull/2347): Add basic zswap usage display for Linux.
-- [#2351](https://github.com/ClementTsang/bottom/pull/2351): Add thread count column for the process widget for Linux.
-- [#2352](https://github.com/ClementTsang/bottom/pull/2352): Add thread count column for the process widget for macOS.
+- [#2351](https://github.com/ClementTsang/bottom/pull/2351): Add thread count column and searching for the process widget for Linux.
+- [#2352](https://github.com/ClementTsang/bottom/pull/2352): Add thread count column and searching for the process widget for macOS.
+- [#2357](https://github.com/ClementTsang/bottom/pull/2357): Add UID column and searching for the process widget.
 
 ### Changes
 
@@ -46,6 +47,7 @@ That said, these are more guidelines rather than hard rules, though the project 
 - [#2300](https://github.com/ClementTsang/bottom/pull/2300): Fix dialog screens not blocking certain user events.
 - [#2298](https://github.com/ClementTsang/bottom/pull/2298): Fix hidden table columns shifting the widths of later columns and header clicks.
 - [#2329](https://github.com/ClementTsang/bottom/pull/2329): Fix `--default_widget_type` not accepting `memory`, `temp_graph`, `temperature_graph`, and `disk_io_graph`.
+- [#2357](https://github.com/ClementTsang/bottom/pull/2357): Fix invalid search query with `>` and `<` on string columns (e.g. `pid > 1000`).
 
 ### Other
 
