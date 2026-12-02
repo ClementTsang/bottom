@@ -1247,6 +1247,7 @@ mod tests {
 
     /// Test that uid queries work/fail where expected.
     #[test]
+    #[cfg(target_family = "unix")]
     fn test_uid_queries() {
         let thousand_uid = ProcessHarvest {
             uid: Some(1000.into()),

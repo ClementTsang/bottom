@@ -205,7 +205,7 @@ fn read_proc(
 
     let user = uid
         .as_ref()
-        .and_then(|uid| user_table.uid_to_username(uid.inner()).ok());
+        .and_then(|uid| user_table.uid_to_username(*uid.inner()).ok());
 
     let time = if let Ok(ticks_per_sec) = u32::try_from(rustix::param::clock_ticks_per_second()) {
         if ticks_per_sec == 0 {

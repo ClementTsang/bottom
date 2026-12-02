@@ -81,8 +81,8 @@ impl From<InnerUid> for Uid {
 
 impl Uid {
     /// Returns the inner UID.
-    pub fn inner(&self) -> InnerUid {
-        self.inner
+    pub fn inner(&self) -> &InnerUid {
+        &self.inner
     }
 }
 
