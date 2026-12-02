@@ -298,6 +298,10 @@ impl QueryProcessor for Prefix {
                                 return Err(QueryError::new(
                                     "`!` is reserved; use `\"!\"` to match the literal character",
                                 ));
+                            } else if content == ">" || content == "<" || content == ">=" || content == "<=" {
+                                return Err(QueryError::new(format!(
+                                    "process attribute type {prefix_type:?} is not a numeric attribute; only '=' and '!=' are supported",
+                                )));
                             } else {
                                 return Ok(Prefix::Attribute(new_string_attribute(
                                     prefix_type,

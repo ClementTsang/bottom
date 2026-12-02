@@ -1294,4 +1294,20 @@ mod tests {
         // Numeric queries should fail.
         parse_query_no_options("uid >= 1000").unwrap_err();
     }
+
+    /// This was previously a bug! We're testing against it now.
+    #[test]
+    fn ensure_non_numeric_gt_lt_is_rejected() {
+        // PID
+        parse_query_no_options("pid > 1000").unwrap_err();
+        parse_query_no_options("pid < 1000").unwrap_err();
+
+        // Command
+        parse_query_no_options("command > 1000").unwrap_err();
+        parse_query_no_options("command < 1000").unwrap_err();
+
+        // UID
+        parse_query_no_options("uid > 1000").unwrap_err();
+        parse_query_no_options("uid < 1000").unwrap_err();
+    }
 }
