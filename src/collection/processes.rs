@@ -55,6 +55,21 @@ cfg_select! {
 
 pub type Bytes = u64;
 
+cfg_select! {
+    target_os = "windows" => {
+        /// Windows UID (a SID; we reimport sysinfo's).
+        pub type Uid = sysinfo::Uid;
+    }
+    unix => {
+        /// Unix UID, pulled from libc.
+        pub type Uid = libc::uid_t;
+    }
+    _ => {
+        /// A fallback just in case.
+        pub type Uid = u32;
+    }
+}
+
 #[cfg(target_os = "linux")]
 /// The process entry "type".
 #[derive(Debug, Clone, Copy, Default)]
@@ -133,10 +148,9 @@ pub struct ProcessHarvest {
     /// Cumulative process uptime.
     pub time: Duration,
 
-    /// This is the *effective* user ID of the process. This is only used on
-    /// Unix platforms.
-    #[cfg(unix)]
-    pub uid: Option<libc::uid_t>,
+    /// This is the *effective* user ID of the process.
+    /// On Unix it's a numeric UID, while on Windows it's a SID.
+    pub uid: Option<Uid>,
 
     /// This is the process' user.
     pub user: Option<Arc<str>>,

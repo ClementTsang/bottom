@@ -191,6 +191,7 @@ enum PrefixType {
     Name,
     State,
     User,
+    Uid,
     Time,
     #[cfg(unix)]
     Nice,
@@ -238,6 +239,8 @@ impl std::str::FromStr for PrefixType {
             result = State;
         } else if multi_eq_ignore_ascii_case!(s, "user") {
             result = User;
+        } else if multi_eq_ignore_ascii_case!(s, "uid") {
+            result = Uid;
         } else if multi_eq_ignore_ascii_case!(s, "time") {
             result = Time;
         } else if multi_eq_ignore_ascii_case!(s, "nice") {

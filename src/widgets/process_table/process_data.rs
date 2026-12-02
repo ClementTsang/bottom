@@ -19,7 +19,7 @@ use crate::{
         Painter,
         components::data_table::{DataTableColumn, DataToCell},
     },
-    collection::processes::{Bytes, Pid, ProcessHarvest},
+    collection::processes::{Bytes, Pid, ProcessHarvest, Uid},
     dec_bytes_per_second_string,
     utils::data_units::{GIBI_LIMIT, GIGA_LIMIT, get_binary_bytes, get_decimal_bytes},
 };
@@ -227,6 +227,7 @@ pub struct ProcWidgetData {
     pub process_state: &'static str,
     pub process_char: char,
     pub user: Option<Arc<str>>,
+    pub uid: Option<Uid>,
     pub num_similar: u64,
     pub disabled: bool,
     pub time: Duration,
@@ -277,6 +278,7 @@ impl ProcWidgetData {
             process_state: process.process_state.0,
             process_char: process.process_state.1,
             user: process.user.clone(),
+            uid: process.uid,
             num_similar: 1,
             disabled: false,
             time: process.time,
@@ -361,6 +363,10 @@ impl ProcWidgetData {
                 .as_ref()
                 .map(|user| user.to_string())
                 .unwrap_or_else(|| "N/A".to_string()),
+            ProcColumn::Uid => self
+                .uid
+                .map(|uid| uid.to_string())
+                .unwrap_or_else(|| "N/A".to_string()),
             ProcColumn::Time => format_time(self.time),
             #[cfg(feature = "gpu")]
             ProcColumn::GpuMemValue | ProcColumn::GpuMemPercent => self.gpu_mem_usage.to_string(),
@@ -412,6 +418,10 @@ impl DataToCell<ProcColumn> for ProcWidgetData {
                 .user
                 .as_ref()
                 .map(|user| user.to_string().into())
+                .unwrap_or_else(|| "N/A".into()),
+            ProcColumn::Uid => self
+                .uid
+                .map(|uid| uid.to_string().into())
                 .unwrap_or_else(|| "N/A".into()),
             ProcColumn::Time => format_time(self.time).into(),
             #[cfg(feature = "gpu")]
