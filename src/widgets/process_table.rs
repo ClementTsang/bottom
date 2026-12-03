@@ -157,15 +157,15 @@ fn make_column(column: ProcColumn) -> SortColumn<ProcColumn> {
         User => SortColumn::soft(User, Some(0.05)),
         Uid => {
             cfg_select! {
-                target_family = "unix" => {
-                    SortColumn::hard(Uid, 6)
-                },
+                target_family = "unix" => SortColumn::soft(Uid, None),
                 target_family = "windows" => {
                     // SIDs can get really long so just make it soft.
                     SortColumn::soft(Uid, Some(0.05))
-                },
+                }
             }
         }
+        #[cfg(unix)]
+        Gid => SortColumn::soft(Gid, None),
         State => SortColumn::hard(State, 9),
         Time => SortColumn::new(Time),
         Priority => SortColumn::new(Priority).default_descending(),
@@ -209,6 +209,8 @@ pub enum ProcWidgetColumn {
     TotalWrite,
     User,
     Uid,
+    #[cfg(unix)]
+    Gid,
     State,
     Time,
     Priority,
@@ -366,6 +368,8 @@ impl ProcWidgetState {
                             #[cfg(unix)]
                             ProcWidgetColumn::Nice => Nice,
                             ProcWidgetColumn::Uid => Uid,
+                            #[cfg(unix)]
+                            ProcWidgetColumn::Gid => Gid,
                             #[cfg(feature = "gpu")]
                             ProcWidgetColumn::GpuMem => {
                                 if mem_as_values {
@@ -426,6 +430,8 @@ impl ProcWidgetState {
                     State => ProcWidgetColumn::State,
                     User => ProcWidgetColumn::User,
                     Uid => ProcWidgetColumn::Uid,
+                    #[cfg(unix)]
+                    Gid => ProcWidgetColumn::Gid,
                     Time => ProcWidgetColumn::Time,
                     Priority => ProcWidgetColumn::Priority,
                     #[cfg(unix)]
@@ -1234,6 +1240,7 @@ mod test {
     use super::*;
     #[cfg(target_os = "linux")]
     use crate::collection::processes::ProcessType;
+    use crate::collection::processes::Uid;
     use crate::widgets::MemUsage;
 
     #[test]
@@ -1257,6 +1264,8 @@ mod test {
             #[cfg(not(target_family = "unix"))]
             user: Some("N/A".into()),
             uid: None,
+            #[cfg(unix)]
+            gid: None,
             num_similar: 0,
             disabled: false,
             time: Duration::from_secs(0),
@@ -1378,6 +1387,106 @@ mod test {
         assert_eq!(
             vec![4, 3, 1, 2],
             data.iter().map(|process| process.pid).collect::<Vec<_>>(),
+        );
+
+        #[cfg(unix)]
+        {
+            let mut data_gid = vec![a.clone(), b.clone(), c.clone(), d.clone()];
+            data_gid[0].gid = Some(1000);
+            data_gid[1].gid = Some(0);
+            data_gid[2].gid = Some(500);
+            data_gid[3].gid = Some(2000);
+
+            data_gid.sort_by_key(|p| p.pid);
+            sort_skip_pid_asc(
+                &ProcColumn::Gid,
+                &mut data_gid,
+                SortOrder::Ascending,
+                SortMode::default(),
+            );
+
+            // Sorted by gid ascending: 0, 500, 1000, 2000 => pids: 2, 3, 1, 4
+            assert_eq!(
+                vec![2, 3, 1, 4],
+                data_gid
+                    .iter()
+                    .map(|process| process.pid)
+                    .collect::<Vec<_>>(),
+            );
+
+            data_gid.sort_by_key(|p| p.pid);
+            sort_skip_pid_asc(
+                &ProcColumn::Gid,
+                &mut data_gid,
+                SortOrder::Descending,
+                SortMode::default(),
+            );
+
+            // Sorted by gid descending: 2000, 1000, 500, 0 => pids: 4, 1, 3, 2
+            assert_eq!(
+                vec![4, 1, 3, 2],
+                data_gid
+                    .iter()
+                    .map(|process| process.pid)
+                    .collect::<Vec<_>>(),
+            );
+        }
+
+        // We have different behaviours for Windows vs. Unix due to the different
+        // backing UID types.
+        let uids: [Uid; 4] = cfg_select! {
+            unix => [1000.into(), 0.into(), 500.into(), 2000.into()],
+            target_family = "windows" => {
+                // SIDs are ordered by their raw bytes, where each subauthority
+                // is little-endian. Keeping the final RID below 256 makes this
+                // match numeric order.
+                [
+                    "S-1-5-21-1-2-3-100",
+                    "S-1-5-21-1-2-3-0",
+                    "S-1-5-21-1-2-3-50",
+                    "S-1-5-21-1-2-3-200",
+                ]
+                .map(|sid| sid.parse::<sysinfo::Uid>().unwrap().into())
+            }
+        };
+
+        let mut data_uid = vec![a.clone(), b.clone(), c.clone(), d.clone()];
+        for (process, uid) in data_uid.iter_mut().zip(uids) {
+            process.uid = Some(uid);
+        }
+
+        data_uid.sort_by_key(|p| p.pid);
+        sort_skip_pid_asc(
+            &ProcColumn::Uid,
+            &mut data_uid,
+            SortOrder::Ascending,
+            SortMode::default(),
+        );
+
+        // Sorted by uid ascending: 0, 500, 1000, 2000 => pids: 2, 3, 1, 4
+        assert_eq!(
+            vec![2, 3, 1, 4],
+            data_uid
+                .iter()
+                .map(|process| process.pid)
+                .collect::<Vec<_>>(),
+        );
+
+        data_uid.sort_by_key(|p| p.pid);
+        sort_skip_pid_asc(
+            &ProcColumn::Uid,
+            &mut data_uid,
+            SortOrder::Descending,
+            SortMode::default(),
+        );
+
+        // Sorted by uid descending: 2000, 1000, 500, 0 => pids: 4, 1, 3, 2
+        assert_eq!(
+            vec![4, 1, 3, 2],
+            data_uid
+                .iter()
+                .map(|process| process.pid)
+                .collect::<Vec<_>>(),
         );
     }
 
