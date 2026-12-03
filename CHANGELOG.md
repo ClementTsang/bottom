@@ -36,6 +36,7 @@ That said, these are more guidelines rather than hard rules, though the project 
 - [#2351](https://github.com/ClementTsang/bottom/pull/2351): Add thread count column and searching for the process widget for Linux.
 - [#2352](https://github.com/ClementTsang/bottom/pull/2352): Add thread count column and searching for the process widget for macOS.
 - [#2357](https://github.com/ClementTsang/bottom/pull/2357): Add UID column and searching for the process widget.
+- [#2358](https://github.com/ClementTsang/bottom/pull/2358): Add GID column and searching for the process widget on Unix systems.
 
 ### Changes
 
