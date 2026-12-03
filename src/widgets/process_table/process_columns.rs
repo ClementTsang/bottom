@@ -102,7 +102,7 @@ impl ColumnHeader for ProcColumn {
             ProcColumn::TotalWrite => "T.Write",
             ProcColumn::State => "State",
             ProcColumn::User => "User",
-            ProcColumn::Uid => "UID",
+            ProcColumn::Uid => "UID", // TODO: For windows, should we switch this to SID?
             ProcColumn::Time => "Time",
             #[cfg(unix)]
             ProcColumn::Nice => "Nice",

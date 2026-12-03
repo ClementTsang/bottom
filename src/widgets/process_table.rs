@@ -155,7 +155,17 @@ fn make_column(column: ProcColumn) -> SortColumn<ProcColumn> {
         TotalRead => SortColumn::hard(TotalRead, 8).default_descending(),
         TotalWrite => SortColumn::hard(TotalWrite, 8).default_descending(),
         User => SortColumn::soft(User, Some(0.05)),
-        Uid => SortColumn::new(Uid),
+        Uid => {
+            cfg_select! {
+                target_family = "unix" => {
+                    SortColumn::hard(Uid, 6)
+                },
+                target_family = "windows" => {
+                    // SIDs can get really long so just make it soft.
+                    SortColumn::soft(Uid, Some(0.05))
+                },
+            }
+        }
         State => SortColumn::hard(State, 9),
         Time => SortColumn::new(Time),
         Priority => SortColumn::new(Priority).default_descending(),
