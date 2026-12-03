@@ -191,6 +191,7 @@ enum PrefixType {
     Name,
     State,
     User,
+    Uid,
     Time,
     #[cfg(unix)]
     Nice,
@@ -238,6 +239,8 @@ impl std::str::FromStr for PrefixType {
             result = State;
         } else if multi_eq_ignore_ascii_case!(s, "user") {
             result = User;
+        } else if multi_eq_ignore_ascii_case!(s, "uid") {
+            result = Uid;
         } else if multi_eq_ignore_ascii_case!(s, "time") {
             result = Time;
         } else if multi_eq_ignore_ascii_case!(s, "nice") {
@@ -1240,5 +1243,72 @@ mod tests {
     #[test]
     fn not_equal_non_numeric_rhs_is_rejected() {
         parse_query_no_options("cpu != abc").unwrap_err();
+    }
+
+    /// Test that uid queries work/fail where expected.
+    #[test]
+    #[cfg(target_family = "unix")]
+    fn test_uid_queries() {
+        let thousand_uid = ProcessHarvest {
+            uid: Some(1000.into()),
+            ..Default::default()
+        };
+
+        let zero_uid = ProcessHarvest {
+            uid: Some(0.into()),
+            ..Default::default()
+        };
+
+        let no_uid = ProcessHarvest::default();
+
+        let similar = ProcessHarvest {
+            uid: Some(10001.into()),
+            ..Default::default()
+        };
+
+        // Test match.
+        let query = parse_query_no_options("uid = 1000").unwrap();
+        assert!(query.check(&thousand_uid, false));
+        assert!(!query.check(&zero_uid, false));
+
+        // N/A won't match.
+        assert!(!query.check(&no_uid, false));
+
+        // Similar will match unless we set exact.
+        assert!(query.check(&similar, false));
+        let exact_query = parse_query(
+            "uid = 1000",
+            &QueryOptions {
+                whole_word: true,
+                ignore_case: false,
+                use_regex: false,
+            },
+        )
+        .unwrap();
+        assert!(!exact_query.check(&similar, false));
+
+        // Test NEQ
+        let query_ne = parse_query_no_options("uid != 1000").unwrap();
+        assert!(query_ne.check(&zero_uid, false));
+        assert!(!query_ne.check(&thousand_uid, false));
+
+        // Numeric queries should fail.
+        parse_query_no_options("uid >= 1000").unwrap_err();
+    }
+
+    /// This was previously a bug! We're testing against it now.
+    #[test]
+    fn ensure_non_numeric_gt_lt_is_rejected() {
+        // PID
+        parse_query_no_options("pid > 1000").unwrap_err();
+        parse_query_no_options("pid < 1000").unwrap_err();
+
+        // Command
+        parse_query_no_options("command > 1000").unwrap_err();
+        parse_query_no_options("command < 1000").unwrap_err();
+
+        // UID
+        parse_query_no_options("uid > 1000").unwrap_err();
+        parse_query_no_options("uid < 1000").unwrap_err();
     }
 }

@@ -124,6 +124,11 @@ pub fn sysinfo_process_data(
         let pid = process.pid().as_u32();
         let priority = get_priority(pid).unwrap_or(0);
 
+        let uid = process.user_id().cloned().map(|uid| uid.into());
+        let user = process
+            .user_id()
+            .and_then(|uid| users.get_user_by_id(uid).map(|user| user.name().into()));
+
         process_vector.push(ProcessHarvest {
             pid: pid as _,
             parent_pid: process.parent().map(|p| p.as_u32() as _),
@@ -143,9 +148,8 @@ pub fn sysinfo_process_data(
             total_read: disk_usage.total_read_bytes,
             total_write: disk_usage.total_written_bytes,
             process_state,
-            user: process
-                .user_id()
-                .and_then(|uid| users.get_user_by_id(uid).map(|user| user.name().into())),
+            uid,
+            user,
             time: if process.start_time() == 0 {
                 // Workaround for sysinfo occasionally returning a start time
                 // equal to UNIX epoch, giving a run time in the

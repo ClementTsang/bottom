@@ -33,6 +33,7 @@ pub enum ProcColumn {
     TotalWrite,
     State,
     User,
+    Uid,
     Time,
     #[cfg(unix)]
     Nice,
@@ -67,6 +68,7 @@ impl ProcColumn {
             ProcColumn::TotalWrite => &["T.Write", "TWrite", "Total Write"],
             ProcColumn::State => &["State"],
             ProcColumn::User => &["User"],
+            ProcColumn::Uid => &["Uid", "UID"],
             ProcColumn::Time => &["Time"],
             #[cfg(feature = "gpu")]
             // TODO: Change this
@@ -100,6 +102,7 @@ impl ColumnHeader for ProcColumn {
             ProcColumn::TotalWrite => "T.Write",
             ProcColumn::State => "State",
             ProcColumn::User => "User",
+            ProcColumn::Uid => "UID", // TODO: For windows, should we switch this to SID?
             ProcColumn::Time => "Time",
             #[cfg(unix)]
             ProcColumn::Nice => "Nice",
@@ -227,6 +230,9 @@ impl SortsRow for ProcColumn {
                     });
                 }
             },
+            ProcColumn::Uid => {
+                data.sort_by(|a, b| sort_partial_fn(descending)(&a.uid, &b.uid));
+            }
             ProcColumn::Time => {
                 data.sort_by(|a, b| sort_partial_fn(descending)(a.time, b.time));
             }
@@ -274,6 +280,7 @@ impl ProcColumn {
             "twrite" | "t.write" | "total write" => Some(ProcColumn::TotalWrite),
             "state" => Some(ProcColumn::State),
             "user" => Some(ProcColumn::User),
+            "uid" => Some(ProcColumn::Uid),
             "time" => Some(ProcColumn::Time),
             #[cfg(unix)]
             "nice" => Some(ProcColumn::Nice),
@@ -315,6 +322,7 @@ impl From<&ProcColumn> for ProcWidgetColumn {
             ProcColumn::TotalWrite => ProcWidgetColumn::TotalWrite,
             ProcColumn::State => ProcWidgetColumn::State,
             ProcColumn::User => ProcWidgetColumn::User,
+            ProcColumn::Uid => ProcWidgetColumn::Uid,
             ProcColumn::Time => ProcWidgetColumn::Time,
             ProcColumn::Priority => ProcWidgetColumn::Priority,
             #[cfg(unix)]

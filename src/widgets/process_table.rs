@@ -155,6 +155,17 @@ fn make_column(column: ProcColumn) -> SortColumn<ProcColumn> {
         TotalRead => SortColumn::hard(TotalRead, 8).default_descending(),
         TotalWrite => SortColumn::hard(TotalWrite, 8).default_descending(),
         User => SortColumn::soft(User, Some(0.05)),
+        Uid => {
+            cfg_select! {
+                target_family = "unix" => {
+                    SortColumn::hard(Uid, 6)
+                },
+                target_family = "windows" => {
+                    // SIDs can get really long so just make it soft.
+                    SortColumn::soft(Uid, Some(0.05))
+                },
+            }
+        }
         State => SortColumn::hard(State, 9),
         Time => SortColumn::new(Time),
         Priority => SortColumn::new(Priority).default_descending(),
@@ -197,6 +208,7 @@ pub enum ProcWidgetColumn {
     TotalRead,
     TotalWrite,
     User,
+    Uid,
     State,
     Time,
     Priority,
@@ -353,6 +365,7 @@ impl ProcWidgetState {
                             ProcWidgetColumn::Priority => Priority,
                             #[cfg(unix)]
                             ProcWidgetColumn::Nice => Nice,
+                            ProcWidgetColumn::Uid => Uid,
                             #[cfg(feature = "gpu")]
                             ProcWidgetColumn::GpuMem => {
                                 if mem_as_values {
@@ -412,6 +425,7 @@ impl ProcWidgetState {
                     TotalWrite => ProcWidgetColumn::TotalWrite,
                     State => ProcWidgetColumn::State,
                     User => ProcWidgetColumn::User,
+                    Uid => ProcWidgetColumn::Uid,
                     Time => ProcWidgetColumn::Time,
                     Priority => ProcWidgetColumn::Priority,
                     #[cfg(unix)]
@@ -1242,6 +1256,7 @@ mod test {
             user: Some("root".into()),
             #[cfg(not(target_family = "unix"))]
             user: Some("N/A".into()),
+            uid: None,
             num_similar: 0,
             disabled: false,
             time: Duration::from_secs(0),

@@ -6,6 +6,7 @@ use itertools::Itertools;
 use sysinfo::ProcessStatus;
 
 use super::{ProcessHarvest, process_status_str};
+use crate::collection::processes::Uid;
 #[cfg(target_os = "macos")]
 use crate::collection::processes::macos::sysctl_bindings;
 #[cfg(target_os = "macos")]
@@ -139,7 +140,10 @@ pub(crate) trait UnixProcessExt {
                 let ps = process_val.status();
                 (process_status_str(ps), convert_process_status_to_char(ps))
             };
-            let uid = process_val.user_id().map(|u| **u);
+            let uid = process_val.user_id().map(|u| (**u).into());
+            let user = uid
+                .as_ref()
+                .and_then(|uid: &Uid| user_table.uid_to_username(*uid.inner()).ok());
             let pid = process_val.pid().as_u32() as Pid;
             let nice = get_nice(pid);
             let priority = get_priority(pid);
@@ -164,7 +168,7 @@ pub(crate) trait UnixProcessExt {
                 total_write: disk_usage.total_written_bytes,
                 process_state,
                 uid,
-                user: uid.and_then(|uid| user_table.uid_to_username(uid).ok()),
+                user,
                 time: if process_val.start_time() == 0 {
                     Duration::ZERO
                 } else {
