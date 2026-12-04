@@ -192,6 +192,8 @@ enum PrefixType {
     State,
     User,
     Uid,
+    #[cfg(unix)]
+    Gid,
     Time,
     #[cfg(unix)]
     Nice,
@@ -204,6 +206,22 @@ enum PrefixType {
     GpuMemoryPercentage,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     Threads,
+}
+
+impl PrefixType {
+    /// Whether this prefix type is queried as a string.
+    pub(super) fn is_string_attribute(&self) -> bool {
+        match self {
+            PrefixType::Pid
+            | PrefixType::Name
+            | PrefixType::State
+            | PrefixType::User
+            | PrefixType::Uid => true,
+            #[cfg(unix)]
+            PrefixType::Gid => true,
+            _ => false,
+        }
+    }
 }
 
 impl std::str::FromStr for PrefixType {
@@ -241,6 +259,15 @@ impl std::str::FromStr for PrefixType {
             result = User;
         } else if multi_eq_ignore_ascii_case!(s, "uid") {
             result = Uid;
+        } else if multi_eq_ignore_ascii_case!(s, "gid") {
+            #[cfg(unix)]
+            {
+                result = Gid;
+            }
+            #[cfg(not(unix))]
+            {
+                return Err(QueryError::new("'gid' only works on Unix platforms"));
+            }
         } else if multi_eq_ignore_ascii_case!(s, "time") {
             result = Time;
         } else if multi_eq_ignore_ascii_case!(s, "nice") {
@@ -1296,6 +1323,57 @@ mod tests {
         parse_query_no_options("uid >= 1000").unwrap_err();
     }
 
+    /// Test that gid queries work/fail where expected.
+    #[cfg(unix)]
+    #[test]
+    fn test_gid_queries() {
+        let thousand_gid = ProcessHarvest {
+            gid: Some(1000u32),
+            ..Default::default()
+        };
+
+        let zero_gid = ProcessHarvest {
+            gid: Some(0u32),
+            ..Default::default()
+        };
+
+        let no_gid = ProcessHarvest::default();
+
+        let similar = ProcessHarvest {
+            gid: Some(10001u32),
+            ..Default::default()
+        };
+
+        // Test match.
+        let query = parse_query_no_options("gid = 1000").unwrap();
+        assert!(query.check(&thousand_gid, false));
+        assert!(!query.check(&zero_gid, false));
+
+        // N/A won't match.
+        assert!(!query.check(&no_gid, false));
+
+        // Similar will match unless we set exact.
+        assert!(query.check(&similar, false));
+        let exact_query = parse_query(
+            "gid = 1000",
+            &QueryOptions {
+                whole_word: true,
+                ignore_case: false,
+                use_regex: false,
+            },
+        )
+        .unwrap();
+        assert!(!exact_query.check(&similar, false));
+
+        // Test NEQ
+        let query_ne = parse_query_no_options("gid != 1000").unwrap();
+        assert!(query_ne.check(&zero_gid, false));
+        assert!(!query_ne.check(&thousand_gid, false));
+
+        // Numeric queries should fail.
+        parse_query_no_options("gid >= 1000").unwrap_err();
+    }
+
     /// This was previously a bug! We're testing against it now.
     #[test]
     fn ensure_non_numeric_gt_lt_is_rejected() {
@@ -1310,5 +1388,9 @@ mod tests {
         // UID
         parse_query_no_options("uid > 1000").unwrap_err();
         parse_query_no_options("uid < 1000").unwrap_err();
+
+        // GID
+        parse_query_no_options("gid > 1000").unwrap_err();
+        parse_query_no_options("gid < 1000").unwrap_err();
     }
 }

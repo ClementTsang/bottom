@@ -8,6 +8,7 @@ use std::{
 };
 
 use anyhow::anyhow;
+use libc::{gid_t, uid_t};
 use rustix::{
     fd::OwnedFd,
     fs::{Mode, OFlags},
@@ -16,7 +17,7 @@ use rustix::{
 
 use crate::collection::{
     page_size,
-    processes::{Pid, Uid, linux::is_str_numeric},
+    processes::{Pid, linux::is_str_numeric},
 };
 
 #[inline]
@@ -280,7 +281,8 @@ fn get_swap_bytes(f: File, buffer: &mut String) -> anyhow::Result<u64> {
 /// Core documentation based on [proc's manpages](https://man7.org/linux/man-pages/man5/proc.5.html).
 pub(crate) struct Process {
     pub pid: Pid,
-    pub uid: Option<Uid>,
+    pub uid: Option<uid_t>,
+    pub gid: Option<gid_t>,
     pub stat: Stat,
     pub io: Option<Io>,
     pub cmdline: Option<String>,
@@ -330,12 +332,13 @@ impl Process {
             })
             .ok_or_else(|| anyhow!("PID for {pid_path:?} was not found"))?;
 
-        let uid = {
-            let metadata = rustix::fs::fstat(&pid_dir);
-            match metadata {
-                Ok(md) => Some(md.st_uid.into()),
-                Err(_) => None,
-            }
+        // TODO: This uses the owner of `/proc/<PID>`, which is the effective
+        // UID/GID. However, this is not true for non-dumpable processes,
+        // which are owned by root. It looks like the most correct is reading
+        // `/proc/<PID>/status`, but that might be expensive...
+        let (uid, gid) = match rustix::fs::fstat(&pid_dir) {
+            Ok(md) => (Some(md.st_uid), Some(md.st_gid)),
+            Err(_) => (None, None),
         };
 
         let mut root = pid_path;
@@ -379,6 +382,7 @@ impl Process {
             Process {
                 pid,
                 uid,
+                gid,
                 stat,
                 io,
                 cmdline,
