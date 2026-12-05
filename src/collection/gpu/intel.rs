@@ -1,10 +1,15 @@
 //! A collection of functions/utilities to get Intel GPU data.
 //!
 //! Note this currently only works on Linux. For Linux, we support both the
-//! `i915` and `xe` DRM drivers. For more info, see <https://docs.kernel.org/gpu/drm-usage-stats.html> for info on the fdinfo format.
+//! `i915` and `xe` DRM drivers. For more info, see <https://docs.kernel.org/gpu/drm-usage-stats.html>
+//! for info on the fdinfo format.
+
+mod i915;
+mod xe;
 
 use std::{
     cell::RefCell,
+    fs::{File, OpenOptions},
     num::NonZeroU64,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -17,8 +22,7 @@ use crate::{
     collection::{
         GpuKey,
         linux::drm::{
-            collect_drm_fdinfo, diff_usage, enumerate_drm_devices, get_drm_render_nodes,
-            get_pci_address,
+            collect_drm_fdinfo, enumerate_drm_devices, get_drm_render_nodes, get_pci_address,
         },
         memory::MemData,
         processes::Pid,
@@ -41,6 +45,49 @@ impl IntelDriver {
             IntelDriver::Xe => "xe",
         }
     }
+
+    /// Accumulate a single fdinfo keyword/value pair into a process's usage.
+    fn accumulate_fdinfo(self, usage: &mut IntelGpuProc, entry: (&str, u64)) {
+        match self {
+            IntelDriver::I915 => i915::accumulate_fdinfo(usage, entry),
+            IntelDriver::Xe => xe::accumulate_fdinfo(usage, entry),
+        }
+    }
+
+    fn compute_util(self, prev: &IntelGpuProc, cur: &IntelGpuProc, interval: &Duration) -> u32 {
+        match self {
+            IntelDriver::I915 => i915::compute_util(prev, cur, interval),
+            IntelDriver::Xe => xe::compute_util(prev, cur),
+        }
+    }
+
+    /// The elapsed time for an engine class between two samples, in the same
+    /// units as [`IntelGpuProc::busy`].
+    fn engine_elapsed(
+        self, prev: &IntelGpuProc, cur: &IntelGpuProc, class: usize, interval: &Duration,
+    ) -> f64 {
+        match self {
+            IntelDriver::I915 => i915::engine_elapsed(interval),
+            IntelDriver::Xe => xe::engine_elapsed(prev, cur, class),
+        }
+    }
+
+    /// Query a device's memory regions, returning the raw query response.
+    fn query_mem_regions(self, file: &File) -> Option<Vec<u8>> {
+        match self {
+            IntelDriver::I915 => i915::query_mem_regions(file),
+            IntelDriver::Xe => xe::query_mem_regions(file),
+        }
+    }
+
+    /// Parse a memory regions query response. Returns `None` if the device has
+    /// no device-local memory.
+    fn parse_vram(self, buffer: &[u8]) -> Option<IntelGpuMemory> {
+        match self {
+            IntelDriver::I915 => i915::parse_vram(buffer),
+            IntelDriver::Xe => xe::parse_vram(buffer),
+        }
+    }
 }
 
 /// Intel GPU data.
@@ -56,7 +103,8 @@ pub struct IntelGpuData {
 /// Intel GPU VRAM usage.
 pub struct IntelGpuMemory {
     pub total: u64,
-    pub used: u64,
+    /// `None` if usage can't be determined, e.g. without CAP_PERFMON.
+    pub used: Option<u64>,
 }
 
 /// Per-process accumulator. It holds fields for *both* drivers; only the subset
@@ -71,21 +119,24 @@ struct IntelGpuProc {
     total_cycles: [u64; NUM_ENGINE_CLASSES],
     /// Per-engine-class engine count. 0 means unreported, which implies 1.
     capacity: [u64; NUM_ENGINE_CLASSES],
-    /// Per-process GPU memory, in bytes.
-    mem_used: u64,
+    /// Per-process device-local GPU memory (VRAM), in bytes.
+    mem_local: u64,
+    /// i915: per-process GPU memory in shared system RAM, in bytes.
+    mem_system: u64,
 }
 
 const NUM_ENGINE_CLASSES: usize = 5;
 
-/// i915 fdinfo engine class names, in [`IntelGpuProc`] array order.
-const I915_ENGINES: [&str; NUM_ENGINE_CLASSES] =
-    ["render", "copy", "video", "video-enhance", "compute"];
+const DRM_IOCTL_BASE: u8 = b'd';
+const DRM_COMMAND_BASE: u8 = 0x40;
 
-/// xe fdinfo engine class names, in [`IntelGpuProc`] array order.
-///
-/// rcs = render, bcs = copy, vcs = video decode, vecs = video enhance, ccs =
-/// compute.
-const XE_ENGINES: [&str; NUM_ENGINE_CLASSES] = ["rcs", "bcs", "vcs", "vecs", "ccs"];
+/// `enum drm_i915_gem_memory_class` and `enum drm_xe_memory_class` both use 1
+/// for device-local memory.
+const MEMORY_CLASS_DEVICE: u16 = 1;
+
+/// The size of both `struct drm_i915_memory_region_info` and `struct
+/// drm_xe_mem_region`.
+const MEM_REGION_SIZE: usize = 88;
 
 impl IntelGpuProc {
     /// Accumulate a per-engine-class fdinfo value, if `keyword` is one.
@@ -105,12 +156,32 @@ impl IntelGpuProc {
             self.total_cycles[class] = self.total_cycles[class].max(value);
         }
     }
+
+    /// The GPU memory to report for this process, in bytes. If the device has
+    /// VRAM, only VRAM is counted, as it's compared against the VRAM total.
+    fn mem_used(&self, has_vram: bool) -> u64 {
+        if has_vram {
+            self.mem_local
+        } else {
+            self.mem_local + self.mem_system
+        }
+    }
+}
+
+/// Per-device state for VRAM queries.
+enum VramSource {
+    /// An open render node to query.
+    Node(File),
+    /// The device was queried successfully but has no device-local memory
+    /// (e.g. integrated GPUs), so it isn't re-queried every refresh.
+    NoVram,
 }
 
 // TODO: This is kind of a hack.
 thread_local! {
     static PREV_PROC_DATA: RefCell<HashMap<PathBuf, IntHashMap<Pid, IntelGpuProc>>> = RefCell::new(HashMap::default());
     static LAST_CLEAN_COUNTER: RefCell<u32> = const { RefCell::new(0) };
+    static VRAM_SOURCES: RefCell<HashMap<PathBuf, VramSource>> = RefCell::new(HashMap::default());
 }
 
 /// Apparently there's no marketing name to grab...?
@@ -120,12 +191,6 @@ fn get_intel_name() -> String {
     "Intel GPU".to_string()
 }
 
-/// VRAM used for a device.
-fn get_intel_vram(_device_path: &Path, _driver: IntelDriver) -> Option<IntelGpuMemory> {
-    // TODO: Not yet implemented.
-    None
-}
-
 /// The fraction of each engine class's time spent on a client's work between
 /// two samples.
 fn engine_busy_fractions(
@@ -133,13 +198,7 @@ fn engine_busy_fractions(
 ) -> [f64; NUM_ENGINE_CLASSES] {
     std::array::from_fn(|class| {
         let busy = cur.busy[class].saturating_sub(prev.busy[class]);
-        let elapsed = match driver {
-            IntelDriver::I915 => interval.as_nanos() as f64,
-            IntelDriver::Xe if prev.total_cycles[class] == 0 => 0.0,
-            IntelDriver::Xe => {
-                cur.total_cycles[class].saturating_sub(prev.total_cycles[class]) as f64
-            }
-        };
+        let elapsed = driver.engine_elapsed(prev, cur, class, interval);
 
         if elapsed > 0.0 {
             busy as f64 / elapsed
@@ -163,77 +222,109 @@ fn busiest_engine_util(
     (busiest.clamp(0.0, 1.0) * 100.0) as f32
 }
 
+/// VRAM used for a device.
+fn get_intel_vram(device_path: &Path, driver: IntelDriver) -> Option<IntelGpuMemory> {
+    VRAM_SOURCES.with_borrow_mut(|sources| {
+        if !sources.contains_key(device_path) {
+            let node = open_render_node(device_path)?;
+            sources.insert(device_path.to_path_buf(), VramSource::Node(node));
+        }
+
+        let VramSource::Node(node) = sources.get(device_path)? else {
+            return None;
+        };
+
+        let Some(buffer) = driver.query_mem_regions(node) else {
+            // This may be transient, so reopen and retry on the next refresh.
+            sources.remove(device_path);
+            return None;
+        };
+
+        let vram = driver.parse_vram(&buffer);
+
+        if vram.is_none() {
+            sources.insert(device_path.to_path_buf(), VramSource::NoVram);
+        }
+
+        vram
+    })
+}
+
+/// Open one of a device's render nodes. Primary (`card*`) nodes are avoided,
+/// as opening one when there is no DRM master makes us the master.
+fn open_render_node(device_path: &Path) -> Option<File> {
+    get_drm_render_nodes(device_path)?
+        .iter()
+        .filter(|node| {
+            node.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("render"))
+        })
+        .find_map(|node| OpenOptions::new().read(true).write(true).open(node).ok())
+}
+
+fn read_u16(buffer: &[u8], offset: usize) -> Option<u16> {
+    Some(u16::from_ne_bytes(
+        buffer.get(offset..offset + 2)?.try_into().ok()?,
+    ))
+}
+
+fn read_u32(buffer: &[u8], offset: usize) -> Option<u32> {
+    Some(u32::from_ne_bytes(
+        buffer.get(offset..offset + 4)?.try_into().ok()?,
+    ))
+}
+
+fn read_u64(buffer: &[u8], offset: usize) -> Option<u64> {
+    Some(u64::from_ne_bytes(
+        buffer.get(offset..offset + 8)?.try_into().ok()?,
+    ))
+}
+
+/// Sum the device-local regions of a memory regions query response. Each
+/// region starts with a `u16` memory class, followed by two `u64`s at offsets
+/// 8 and 16; these are passed to `region_usage` to get the `(total, used)`
+/// bytes of that region.
+///
+/// Returns `None` if there are no device-local regions.
+fn sum_device_regions(
+    buffer: &[u8], header_size: usize, region_usage: impl Fn(u64, u64) -> (u64, u64),
+) -> Option<IntelGpuMemory> {
+    let num_regions = usize::try_from(read_u32(buffer, 0)?).ok()?;
+    let mut total = 0;
+    let mut used = 0;
+
+    for index in 0..num_regions {
+        let offset = header_size + index * MEM_REGION_SIZE;
+
+        if read_u16(buffer, offset)? != MEMORY_CLASS_DEVICE {
+            continue;
+        }
+
+        let (region_total, region_used) = region_usage(
+            read_u64(buffer, offset + 8)?,
+            read_u64(buffer, offset + 16)?,
+        );
+        total += region_total;
+        used += region_used;
+    }
+
+    // Both drivers report no usage without CAP_PERFMON (on xe, only on older
+    // kernels), so treat 0 as unknown.
+    (total > 0).then_some(IntelGpuMemory {
+        total,
+        used: (used > 0).then_some(used),
+    })
+}
+
 fn get_intel_fdinfo(
     device_path: &Path, driver: IntelDriver,
 ) -> Option<IntHashMap<Pid, IntelGpuProc>> {
     let drm_paths = get_drm_render_nodes(device_path)?;
 
-    match driver {
-        IntelDriver::I915 => {
-            collect_drm_fdinfo(&drm_paths, |usage: &mut IntelGpuProc, (keyword, value)| {
-                match keyword {
-                    // Memory keys are in KiB:
-                    // - local0 = discrete VRAM
-                    // - system0 = shared system RAM
-                    "drm-total-local0" | "drm-total-system0" => usage.mem_used += value << 10,
-                    _ => usage.add_engine_stat(&I915_ENGINES, keyword, value),
-                }
-            })
-        }
-        IntelDriver::Xe => {
-            collect_drm_fdinfo(&drm_paths, |usage: &mut IntelGpuProc, (keyword, value)| {
-                match keyword {
-                    // Memory key is in KiB.
-                    "drm-total-vram0" => usage.mem_used += value << 10,
-                    _ => usage.add_engine_stat(&XE_ENGINES, keyword, value),
-                }
-            })
-        }
-    }
-}
-
-fn compute_util(
-    driver: IntelDriver, prev: &IntelGpuProc, cur: &IntelGpuProc, interval: &Duration,
-) -> u32 {
-    match driver {
-        // Busy-time deltas over the interval, summed across engines (as AMD
-        // does).
-        IntelDriver::I915 => {
-            let util: u64 = prev
-                .busy
-                .iter()
-                .zip(&cur.busy)
-                .map(|(&prev, &cur)| diff_usage(prev, cur, interval))
-                .sum();
-
-            util.try_into().unwrap_or(0)
-        }
-        // Ratio of busy cycles to elapsed cycles over the interval.
-        IntelDriver::Xe => {
-            let prev_total: u64 = prev.total_cycles.iter().sum();
-            let cycles_delta = cur
-                .busy
-                .iter()
-                .sum::<u64>()
-                .saturating_sub(prev.busy.iter().sum());
-            let total_delta = cur
-                .total_cycles
-                .iter()
-                .sum::<u64>()
-                .saturating_sub(prev_total);
-
-            if prev_total == 0 || total_delta == 0 {
-                0
-            } else {
-                cycles_delta
-                    .saturating_mul(100)
-                    .checked_div(total_delta)
-                    .unwrap_or(0)
-                    .try_into()
-                    .unwrap_or(0)
-            }
-        }
-    }
+    collect_drm_fdinfo(&drm_paths, |usage: &mut IntelGpuProc, entry| {
+        driver.accumulate_fdinfo(usage, entry)
+    })
 }
 
 pub fn get_intel_gpu_data(
@@ -262,12 +353,15 @@ pub fn get_intel_gpu_data(
     let mut overall_util_vec = Vec::with_capacity(num_gpus);
     let mut total_mem = 0;
 
+    let device_path_set = i915_devices
+        .iter()
+        .chain(xe_devices.iter())
+        .collect::<HashSet<_>>();
     PREV_PROC_DATA.with_borrow_mut(|prev_proc_data| {
-        let device_path_set = i915_devices
-            .iter()
-            .chain(xe_devices.iter())
-            .collect::<HashSet<_>>();
         prev_proc_data.retain(|k, _| device_path_set.contains(k));
+    });
+    VRAM_SOURCES.with_borrow_mut(|sources| {
+        sources.retain(|k, _| device_path_set.contains(k));
     });
 
     let devices = [
@@ -285,16 +379,23 @@ pub fn get_intel_gpu_data(
             name: get_intel_name(),
         });
 
-        if let Some(mem) = get_intel_vram(&device_path, driver) {
+        let vram = if widgets_to_harvest.use_mem || widgets_to_harvest.use_proc {
+            get_intel_vram(&device_path, driver)
+        } else {
+            None
+        };
+
+        if let Some(mem) = &vram {
             if widgets_to_harvest.use_mem
                 && let Some(key) = &key
                 && let Some(total_bytes) = NonZeroU64::new(mem.total)
+                && let Some(used_bytes) = mem.used
             {
                 mem_vec.push((
                     key.clone(),
                     MemData {
                         total_bytes,
-                        used_bytes: mem.used,
+                        used_bytes,
                     },
                 ));
             }
@@ -323,10 +424,11 @@ pub fn get_intel_gpu_data(
                     }
 
                     if let Some(prev_usage) = prev_fdinfo.get_mut(&proc_pid) {
-                        let gpu_util = compute_util(driver, prev_usage, &proc_usage, &interval);
+                        let gpu_util = driver.compute_util(prev_usage, &proc_usage, &interval);
 
-                        if gpu_util > 0 || proc_usage.mem_used > 0 {
-                            procs_map.insert(proc_pid, (proc_usage.mem_used, gpu_util));
+                        let mem_used = proc_usage.mem_used(vram.is_some());
+                        if gpu_util > 0 || mem_used > 0 {
+                            procs_map.insert(proc_pid, (mem_used, gpu_util));
                         }
 
                         let fractions =
@@ -380,4 +482,45 @@ pub fn get_intel_gpu_data(
         process_data: (!proc_vec.is_empty()).then_some((total_mem, proc_vec)),
         overall_utilization: (!overall_util_vec.is_empty()).then_some(overall_util_vec),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn proc_mem_used() {
+        let usage = IntelGpuProc {
+            mem_local: 6 << 30,
+            mem_system: 4 << 30,
+            ..Default::default()
+        };
+
+        assert_eq!(usage.mem_used(true), 6 << 30);
+        assert_eq!(usage.mem_used(false), 10 << 30);
+    }
+}
+
+#[cfg(test)]
+mod test_utils {
+    use super::MEM_REGION_SIZE;
+
+    /// Build a memory region entry with the given class and two `u64` fields.
+    pub(super) fn region(class: u16, first: u64, second: u64) -> [u8; MEM_REGION_SIZE] {
+        let mut region = [0; MEM_REGION_SIZE];
+        region[0..2].copy_from_slice(&class.to_ne_bytes());
+        region[8..16].copy_from_slice(&first.to_ne_bytes());
+        region[16..24].copy_from_slice(&second.to_ne_bytes());
+        region
+    }
+
+    /// Build a memory regions query response.
+    pub(super) fn response(header_size: usize, regions: &[[u8; MEM_REGION_SIZE]]) -> Vec<u8> {
+        let mut buffer = vec![0; header_size];
+        buffer[0..4].copy_from_slice(&(regions.len() as u32).to_ne_bytes());
+        for region in regions {
+            buffer.extend_from_slice(region);
+        }
+        buffer
+    }
 }
