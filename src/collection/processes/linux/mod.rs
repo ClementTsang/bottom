@@ -139,6 +139,7 @@ fn read_proc(
     let Process {
         pid: _pid,
         uid,
+        gid,
         stat,
         io,
         cmdline,
@@ -203,9 +204,7 @@ fn read_proc(
         (0, 0, 0, 0)
     };
 
-    let user = uid
-        .as_ref()
-        .and_then(|uid| user_table.uid_to_username(*uid.inner()).ok());
+    let user = uid.and_then(|uid| user_table.uid_to_username(uid).ok());
 
     let time = if let Ok(ticks_per_sec) = u32::try_from(rustix::param::clock_ticks_per_second()) {
         if ticks_per_sec == 0 {
@@ -284,8 +283,9 @@ fn read_proc(
             total_read,
             total_write,
             process_state,
-            uid,
+            uid: uid.map(Into::into),
             user,
+            gid,
             time,
             #[cfg(feature = "gpu")]
             gpu_mem: 0,

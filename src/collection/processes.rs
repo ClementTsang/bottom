@@ -99,6 +99,10 @@ impl std::fmt::Display for Uid {
     }
 }
 
+/// Unix GID, pulled from libc.
+#[cfg(unix)]
+pub type Gid = libc::gid_t;
+
 #[cfg(target_os = "linux")]
 /// The process entry "type".
 #[derive(Debug, Clone, Copy, Default)]
@@ -183,6 +187,10 @@ pub struct ProcessHarvest {
 
     /// This is the process' user.
     pub user: Option<Arc<str>>,
+
+    /// This is the *effective* group ID of the process.
+    #[cfg(unix)]
+    pub gid: Option<Gid>,
 
     /// Gpu memory usage as bytes.
     #[cfg(feature = "gpu")]

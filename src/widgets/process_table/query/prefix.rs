@@ -231,10 +231,7 @@ impl QueryProcessor for Prefix {
                                 options,
                             )?));
                         }
-                        PrefixType::Pid
-                        | PrefixType::State
-                        | PrefixType::User
-                        | PrefixType::Uid => {
+                        _ if prefix_type.is_string_attribute() => {
                             // We have to check if someone put an (in)equality
                             // check...
                             if content == "=" || content == "!=" {

@@ -12,6 +12,8 @@ use concat_string::concat_string;
 use ratatui::widgets::Row;
 
 use super::process_columns::ProcColumn;
+#[cfg(unix)]
+use crate::collection::processes::Gid;
 #[cfg(target_os = "linux")]
 use crate::collection::processes::ProcessType;
 use crate::{
@@ -228,6 +230,8 @@ pub struct ProcWidgetData {
     pub process_char: char,
     pub user: Option<Arc<str>>,
     pub uid: Option<Uid>,
+    #[cfg(unix)]
+    pub gid: Option<Gid>,
     pub num_similar: u64,
     pub disabled: bool,
     pub time: Duration,
@@ -279,6 +283,8 @@ impl ProcWidgetData {
             process_char: process.process_state.1,
             user: process.user.clone(),
             uid: process.uid.clone(),
+            #[cfg(unix)]
+            gid: process.gid,
             num_similar: 1,
             disabled: false,
             time: process.time,
@@ -368,6 +374,12 @@ impl ProcWidgetData {
                 .as_ref()
                 .map(|uid| uid.to_string())
                 .unwrap_or_else(|| "N/A".to_string()),
+            #[cfg(unix)]
+            ProcColumn::Gid => self
+                .gid
+                .as_ref()
+                .map(|gid| gid.to_string())
+                .unwrap_or_else(|| "N/A".to_string()),
             ProcColumn::Time => format_time(self.time),
             #[cfg(feature = "gpu")]
             ProcColumn::GpuMemValue | ProcColumn::GpuMemPercent => self.gpu_mem_usage.to_string(),
@@ -424,6 +436,12 @@ impl DataToCell<ProcColumn> for ProcWidgetData {
                 .uid
                 .as_ref()
                 .map(|uid| uid.to_string().into())
+                .unwrap_or_else(|| "N/A".into()),
+            #[cfg(unix)]
+            ProcColumn::Gid => self
+                .gid
+                .as_ref()
+                .map(|gid| gid.to_string().into())
                 .unwrap_or_else(|| "N/A".into()),
             ProcColumn::Time => format_time(self.time).into(),
             #[cfg(feature = "gpu")]
