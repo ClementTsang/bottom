@@ -1,8 +1,8 @@
-use std::{borrow::Cow, cmp::Reverse};
+use std::{borrow::Cow, cmp::Reverse, sync::Arc};
 
 use serde::Deserialize;
 
-use super::{ProcWidgetColumn, ProcWidgetData};
+use super::{MergedValue, ProcWidgetColumn, ProcWidgetData};
 use crate::{
     canvas::components::data_table::{ColumnHeader, SortMode, SortsRow},
     utils::{
@@ -36,6 +36,8 @@ pub enum ProcColumn {
     Uid,
     #[cfg(unix)]
     Gid,
+    #[cfg(unix)]
+    Group,
     Time,
     #[cfg(unix)]
     Nice,
@@ -73,6 +75,8 @@ impl ProcColumn {
             ProcColumn::Uid => &["Uid", "UID"],
             #[cfg(unix)]
             ProcColumn::Gid => &["Gid", "GID"],
+            #[cfg(unix)]
+            ProcColumn::Group => &["Group"],
             ProcColumn::Time => &["Time"],
             #[cfg(feature = "gpu")]
             // TODO: Change this
@@ -109,6 +113,8 @@ impl ColumnHeader for ProcColumn {
             ProcColumn::Uid => "UID", // TODO: For windows, should we switch this to SID?
             #[cfg(unix)]
             ProcColumn::Gid => "GID",
+            #[cfg(unix)]
+            ProcColumn::Group => "Group",
             ProcColumn::Time => "Time",
             #[cfg(unix)]
             ProcColumn::Nice => "Nice",
@@ -137,6 +143,39 @@ impl ColumnHeader for ProcColumn {
             ProcColumn::Nice => "Nice".into(),
             ProcColumn::Priority => "Priority".into(),
             _ => self.text(),
+        }
+    }
+}
+
+/// Sort by an optional name, such as a user or group.
+fn sort_by_name(
+    data: &mut [ProcWidgetData], descending: bool, mode: SortMode,
+    name: impl Fn(&ProcWidgetData) -> &MergedValue<Arc<str>>,
+) {
+    match mode {
+        SortMode::Lexical => {
+            // FIXME: Is there a better way here to keep the
+            // to_lowercase? Usually it shouldn't matter but...
+            // Also note that names are `Arc` so clones are relatively
+            // cheap.
+            if descending {
+                data.sort_by_cached_key(|pd| Reverse(name(pd).clone()));
+            } else {
+                data.sort_by_cached_key(|pd| name(pd).clone());
+            }
+        }
+        SortMode::Natural => {
+            data.sort_by(|a, b| match (name(a), name(b)) {
+                (MergedValue::One(Some(a_name)), MergedValue::One(Some(b_name))) => {
+                    let ord = natural_str_cmp(a_name, b_name);
+                    if descending { ord.reverse() } else { ord }
+                }
+                (a_name, b_name) => {
+                    // Reverse the comparison result instead of cloning.
+                    let ord = a_name.cmp(b_name);
+                    if descending { ord.reverse() } else { ord }
+                }
+            });
         }
     }
 }
@@ -210,32 +249,7 @@ impl SortsRow for ProcColumn {
                     });
                 }
             },
-            ProcColumn::User => match mode {
-                SortMode::Lexical => {
-                    // FIXME: Is there a better way here to keep the
-                    // to_lowercase? Usually it shouldn't matter but...
-                    // Also note that pd.user is `Arc` so clones are relatively
-                    // cheap.
-                    if descending {
-                        data.sort_by_cached_key(|pd| Reverse(pd.user.clone()));
-                    } else {
-                        data.sort_by_cached_key(|pd| pd.user.clone());
-                    }
-                }
-                SortMode::Natural => {
-                    data.sort_by(|a, b| match (&a.user, &b.user) {
-                        (Some(a_user), Some(b_user)) => {
-                            let ord = natural_str_cmp(a_user, b_user);
-                            if descending { ord.reverse() } else { ord }
-                        }
-                        _ => {
-                            // Reverse the comparison result instead of cloning.
-                            let ord = a.user.cmp(&b.user);
-                            if descending { ord.reverse() } else { ord }
-                        }
-                    });
-                }
-            },
+            ProcColumn::User => sort_by_name(data, descending, mode, |pd| &pd.user),
             ProcColumn::Uid => {
                 data.sort_by(|a, b| sort_partial_fn(descending)(&a.uid, &b.uid));
             }
@@ -243,6 +257,8 @@ impl SortsRow for ProcColumn {
             ProcColumn::Gid => {
                 data.sort_by(|a, b| sort_partial_fn(descending)(&a.gid, &b.gid));
             }
+            #[cfg(unix)]
+            ProcColumn::Group => sort_by_name(data, descending, mode, |pd| &pd.group),
             ProcColumn::Time => {
                 data.sort_by(|a, b| sort_partial_fn(descending)(a.time, b.time));
             }
@@ -293,6 +309,8 @@ impl ProcColumn {
             "uid" => Some(ProcColumn::Uid),
             #[cfg(unix)]
             "gid" => Some(ProcColumn::Gid),
+            #[cfg(unix)]
+            "group" => Some(ProcColumn::Group),
             "time" => Some(ProcColumn::Time),
             #[cfg(unix)]
             "nice" => Some(ProcColumn::Nice),
@@ -337,6 +355,8 @@ impl From<&ProcColumn> for ProcWidgetColumn {
             ProcColumn::Uid => ProcWidgetColumn::Uid,
             #[cfg(unix)]
             ProcColumn::Gid => ProcWidgetColumn::Gid,
+            #[cfg(unix)]
+            ProcColumn::Group => ProcWidgetColumn::Group,
             ProcColumn::Time => ProcWidgetColumn::Time,
             ProcColumn::Priority => ProcWidgetColumn::Priority,
             #[cfg(unix)]

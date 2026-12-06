@@ -3,7 +3,7 @@ pub mod process_data;
 pub mod query;
 mod sort_table;
 
-use std::{borrow::Cow, collections::BTreeMap};
+use std::{borrow::Cow, collections::BTreeMap, hash::Hash, sync::Arc};
 
 use indexmap::IndexSet;
 use itertools::Itertools;
@@ -12,6 +12,9 @@ pub use process_data::*;
 use query::{ProcessQuery, parse_query};
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use sort_table::SortTableColumn;
+
+#[cfg(unix)]
+use crate::collection::processes::Gid;
 
 use crate::{
     app::{
@@ -23,7 +26,7 @@ use crate::{
         DataTableStyling, SortColumn, SortDataTable, SortDataTableProps, SortMode, SortOrder,
         SortsRow,
     },
-    collection::processes::{Pid, ProcessHarvest},
+    collection::processes::{Pid, ProcessHarvest, Uid},
     options::config::style::Styles,
     utils::int_hash::IntHashMap,
     widgets::query::QueryOptions,
@@ -166,6 +169,8 @@ fn make_column(column: ProcColumn) -> SortColumn<ProcColumn> {
         }
         #[cfg(unix)]
         Gid => SortColumn::soft(Gid, None),
+        #[cfg(unix)]
+        Group => SortColumn::soft(Group, Some(0.05)),
         State => SortColumn::hard(State, 9),
         Time => SortColumn::new(Time),
         Priority => SortColumn::new(Priority).default_descending(),
@@ -211,6 +216,8 @@ pub enum ProcWidgetColumn {
     Uid,
     #[cfg(unix)]
     Gid,
+    #[cfg(unix)]
+    Group,
     State,
     Time,
     Priority,
@@ -256,6 +263,66 @@ pub struct ProcWidgetState {
     pub force_update_data: bool,
     #[cfg(target_os = "linux")]
     pub hide_k_threads: bool,
+}
+
+// TODO: In grouped mode, should we merge state, priority, and nice, or show a
+// message when there are multiple?
+/// The distinct values of fields that can't be summed when grouping processes.
+struct DistinctValues {
+    users: HashSet<Option<Arc<str>>>,
+    uids: HashSet<Option<Uid>>,
+    #[cfg(unix)]
+    gids: HashSet<Option<Gid>>,
+    #[cfg(unix)]
+    groups: HashSet<Option<Arc<str>>>,
+}
+
+impl DistinctValues {
+    /// Creates a new [`DistinctValues`] from the first process in a group.
+    fn new(first: &ProcWidgetData) -> Self {
+        fn seed<T: Clone + Eq + Hash>(value: &MergedValue<T>) -> HashSet<Option<T>> {
+            match value {
+                MergedValue::One(value) => HashSet::from_iter([value.clone()]),
+                MergedValue::Many(_) => HashSet::default(),
+            }
+        }
+
+        Self {
+            users: seed(&first.user),
+            uids: seed(&first.uid),
+            #[cfg(unix)]
+            gids: seed(&first.gid),
+            #[cfg(unix)]
+            groups: seed(&first.group),
+        }
+    }
+
+    fn insert(&mut self, process: &ProcessHarvest) {
+        self.users.insert(process.user.clone());
+        self.uids.insert(process.uid.clone());
+        #[cfg(unix)]
+        {
+            self.gids.insert(process.gid);
+            self.groups.insert(process.group.clone());
+        }
+    }
+
+    /// Replaces any fields with multiple distinct values with their count.
+    fn apply(self, pwd: &mut ProcWidgetData) {
+        fn merge<T>(value: &mut MergedValue<T>, distinct: HashSet<Option<T>>) {
+            if distinct.len() > 1 {
+                *value = MergedValue::Many(distinct.len());
+            }
+        }
+
+        merge(&mut pwd.user, self.users);
+        merge(&mut pwd.uid, self.uids);
+        #[cfg(unix)]
+        {
+            merge(&mut pwd.gid, self.gids);
+            merge(&mut pwd.group, self.groups);
+        }
+    }
 }
 
 impl ProcWidgetState {
@@ -370,6 +437,8 @@ impl ProcWidgetState {
                             ProcWidgetColumn::Uid => Uid,
                             #[cfg(unix)]
                             ProcWidgetColumn::Gid => Gid,
+                            #[cfg(unix)]
+                            ProcWidgetColumn::Group => Group,
                             #[cfg(feature = "gpu")]
                             ProcWidgetColumn::GpuMem => {
                                 if mem_as_values {
@@ -432,6 +501,8 @@ impl ProcWidgetState {
                     Uid => ProcWidgetColumn::Uid,
                     #[cfg(unix)]
                     Gid => ProcWidgetColumn::Gid,
+                    #[cfg(unix)]
+                    Group => ProcWidgetColumn::Group,
                     Time => ProcWidgetColumn::Time,
                     Priority => ProcWidgetColumn::Priority,
                     #[cfg(unix)]
@@ -860,6 +931,7 @@ impl ProcWidgetState {
         let mut id_pid_map: HashMap<String, Vec<Pid>> = HashMap::default();
         let mut filtered_data: Vec<ProcWidgetData> = if let ProcWidgetMode::Grouped = self.mode {
             let mut id_process_mapping: HashMap<&String, ProcWidgetData> = HashMap::default();
+            let mut id_distinct_values: HashMap<&String, DistinctValues> = HashMap::default();
 
             for process in filtered_iter {
                 let id = if is_using_command {
@@ -876,6 +948,11 @@ impl ProcWidgetState {
                 }
 
                 if let Some(pwd) = id_process_mapping.get_mut(id) {
+                    id_distinct_values
+                        .entry(id)
+                        .or_insert_with(|| DistinctValues::new(pwd))
+                        .insert(process);
+
                     pwd.cpu_usage_percent += process.cpu_usage_percent;
 
                     match &mut pwd.mem_usage {
@@ -925,6 +1002,12 @@ impl ProcWidgetState {
                         id,
                         ProcWidgetData::from_data(process, is_using_command, is_mem_percent),
                     );
+                }
+            }
+
+            for (id, distinct_values) in id_distinct_values {
+                if let Some(pwd) = id_process_mapping.get_mut(id) {
+                    distinct_values.apply(pwd);
                 }
             }
 
@@ -1102,13 +1185,13 @@ impl ProcWidgetState {
     /// Toggles the appropriate columns/settings when tab is pressed.
     ///
     /// If count is enabled, we should set the mode to
-    /// [`ProcWidgetMode::Grouped`], and switch off the User and State
-    /// columns. We should also move the user off of the columns if they were
-    /// selected, as those columns are now hidden (handled by internal
+    /// [`ProcWidgetMode::Grouped`], and switch off the State
+    /// column. We should also move the user off of the column if it was
+    /// selected, as that column is now hidden (handled by internal
     /// method calls), and go back to the "defaults".
     ///
-    /// Otherwise, if count is disabled, then if the columns exist, the User and
-    /// State columns should be re-enabled, and the mode switched to
+    /// Otherwise, if count is disabled, then if the column exists, the
+    /// State column should be re-enabled, and the mode switched to
     /// [`ProcWidgetMode::Normal`].
     pub(crate) fn toggle_tab(&mut self) {
         if !matches!(self.mode, ProcWidgetMode::Tree { .. })
@@ -1123,7 +1206,6 @@ impl ProcWidgetState {
                     *col = ProcColumn::Count;
                     sort_col.default_order = SortOrder::Descending;
 
-                    self.hide_column(ProcWidgetColumn::User);
                     self.hide_column(ProcWidgetColumn::State);
                     self.mode = ProcWidgetMode::Grouped;
                 }
@@ -1131,7 +1213,6 @@ impl ProcWidgetState {
                     *col = ProcColumn::Pid;
                     sort_col.default_order = SortOrder::Ascending;
 
-                    self.show_column(ProcWidgetColumn::User);
                     self.show_column(ProcWidgetColumn::State);
                     self.mode = ProcWidgetMode::Normal;
                 }
@@ -1260,12 +1341,14 @@ mod test {
             process_state: "N/A",
             process_char: '?',
             #[cfg(unix)]
-            user: Some("root".into()),
+            user: Some("root".into()).into(),
             #[cfg(not(target_family = "unix"))]
-            user: Some("N/A".into()),
-            uid: None,
+            user: Some("N/A".into()).into(),
+            uid: None.into(),
             #[cfg(unix)]
-            gid: None,
+            gid: None.into(),
+            #[cfg(unix)]
+            group: None.into(),
             num_similar: 0,
             disabled: false,
             time: Duration::from_secs(0),
@@ -1392,10 +1475,10 @@ mod test {
         #[cfg(unix)]
         {
             let mut data_gid = vec![a.clone(), b.clone(), c.clone(), d.clone()];
-            data_gid[0].gid = Some(1000);
-            data_gid[1].gid = Some(0);
-            data_gid[2].gid = Some(500);
-            data_gid[3].gid = Some(2000);
+            data_gid[0].gid = Some(1000).into();
+            data_gid[1].gid = Some(0).into();
+            data_gid[2].gid = Some(500).into();
+            data_gid[3].gid = Some(2000).into();
 
             data_gid.sort_by_key(|p| p.pid);
             sort_skip_pid_asc(
@@ -1432,6 +1515,49 @@ mod test {
             );
         }
 
+        #[cfg(unix)]
+        {
+            let mut data_group = vec![a.clone(), b.clone(), c.clone(), d.clone()];
+            data_group[0].group = Some("staff".into()).into();
+            data_group[1].group = None.into();
+            data_group[2].group = Some("root".into()).into();
+            data_group[3].group = Some("wheel".into()).into();
+
+            data_group.sort_by_key(|p| p.pid);
+            sort_skip_pid_asc(
+                &ProcColumn::Group,
+                &mut data_group,
+                SortOrder::Ascending,
+                SortMode::default(),
+            );
+
+            // Sorted by group ascending: N/A, root, staff, wheel => pids: 2, 3, 1, 4
+            assert_eq!(
+                vec![2, 3, 1, 4],
+                data_group
+                    .iter()
+                    .map(|process| process.pid)
+                    .collect::<Vec<_>>(),
+            );
+
+            data_group.sort_by_key(|p| p.pid);
+            sort_skip_pid_asc(
+                &ProcColumn::Group,
+                &mut data_group,
+                SortOrder::Descending,
+                SortMode::default(),
+            );
+
+            // Sorted by group descending: wheel, staff, root, N/A => pids: 4, 1, 3, 2
+            assert_eq!(
+                vec![4, 1, 3, 2],
+                data_group
+                    .iter()
+                    .map(|process| process.pid)
+                    .collect::<Vec<_>>(),
+            );
+        }
+
         // We have different behaviours for Windows vs. Unix due to the different
         // backing UID types.
         let uids: [Uid; 4] = cfg_select! {
@@ -1452,7 +1578,7 @@ mod test {
 
         let mut data_uid = vec![a.clone(), b.clone(), c.clone(), d.clone()];
         for (process, uid) in data_uid.iter_mut().zip(uids) {
-            process.uid = Some(uid);
+            process.uid = Some(uid).into();
         }
 
         data_uid.sort_by_key(|p| p.pid);
@@ -1633,7 +1759,12 @@ mod test {
             ProcColumn::State,
             ProcColumn::Pid,
         ];
-        let new_columns = vec![ProcColumn::Name, ProcColumn::MemPercent, ProcColumn::Count];
+        let new_columns = vec![
+            ProcColumn::Name,
+            ProcColumn::MemPercent,
+            ProcColumn::User,
+            ProcColumn::Count,
+        ];
 
         let mut state = init_default_state(&init_columns);
         assert_eq!(get_columns(&state.table), original_columns);
@@ -2013,6 +2144,42 @@ mod test {
             .get_tree_data(&tree_collapsed, &tree_stored_data)
             .len();
         assert!(filtered_tree_results == 1);
+    }
+
+    #[test]
+    fn test_grouped_merges_distinct_values() {
+        let init_columns = [
+            ProcWidgetColumn::PidOrCount,
+            ProcWidgetColumn::ProcNameOrCommand,
+            ProcWidgetColumn::User,
+        ];
+        let mut state = init_default_state(&init_columns);
+        state.mode = ProcWidgetMode::Grouped;
+
+        let mut process_harvest = BTreeMap::new();
+        for (pid, name, user) in [
+            (1, "a", Some("root")),
+            (2, "a", Some("root")),
+            (3, "b", Some("root")),
+            (4, "b", Some("user")),
+            (5, "b", None),
+        ] {
+            process_harvest.insert(
+                pid,
+                ProcessHarvest {
+                    pid,
+                    name: name.into(),
+                    user: user.map(Into::into),
+                    ..Default::default()
+                },
+            );
+        }
+
+        let grouped = state.get_normal_data(&process_harvest);
+        let user_of = |pid: Pid| &grouped.iter().find(|pwd| pwd.pid == pid).unwrap().user;
+
+        assert_eq!(user_of(1), &MergedValue::One(Some("root".into())));
+        assert_eq!(user_of(3), &MergedValue::Many(3));
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]

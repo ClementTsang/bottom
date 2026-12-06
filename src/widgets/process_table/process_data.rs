@@ -26,6 +26,33 @@ use crate::{
     utils::data_units::{GIBI_LIMIT, GIGA_LIMIT, get_binary_bytes, get_decimal_bytes},
 };
 
+/// A value that may be merged from multiple processes, such as when grouping.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum MergedValue<T> {
+    /// A value shared by all merged processes.
+    One(Option<T>),
+    /// The number of distinct values across the merged processes.
+    Many(usize),
+}
+
+impl<T> From<Option<T>> for MergedValue<T> {
+    fn from(value: Option<T>) -> Self {
+        MergedValue::One(value)
+    }
+}
+
+impl<T: Display> MergedValue<T> {
+    /// Returns the value as a string, or the number of distinct values
+    /// followed by `label` if there is more than one.
+    fn to_labelled_string(&self, label: &str) -> String {
+        match self {
+            MergedValue::One(Some(value)) => value.to_string(),
+            MergedValue::One(None) => "N/A".to_string(),
+            MergedValue::Many(count) => format!("{count} {label}"),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 enum IdType {
     Name(String),
@@ -228,10 +255,12 @@ pub struct ProcWidgetData {
     pub total_write: u64,
     pub process_state: &'static str,
     pub process_char: char,
-    pub user: Option<Arc<str>>,
-    pub uid: Option<Uid>,
+    pub user: MergedValue<Arc<str>>,
+    pub uid: MergedValue<Uid>,
     #[cfg(unix)]
-    pub gid: Option<Gid>,
+    pub gid: MergedValue<Gid>,
+    #[cfg(unix)]
+    pub group: MergedValue<Arc<str>>,
     pub num_similar: u64,
     pub disabled: bool,
     pub time: Duration,
@@ -281,10 +310,12 @@ impl ProcWidgetData {
             total_write: process.total_write,
             process_state: process.process_state.0,
             process_char: process.process_state.1,
-            user: process.user.clone(),
-            uid: process.uid.clone(),
+            user: process.user.clone().into(),
+            uid: process.uid.clone().into(),
             #[cfg(unix)]
-            gid: process.gid,
+            gid: process.gid.into(),
+            #[cfg(unix)]
+            group: process.group.clone().into(),
             num_similar: 1,
             disabled: false,
             time: process.time,
@@ -364,22 +395,12 @@ impl ProcWidgetData {
             ProcColumn::TotalRead => dec_bytes_string(self.total_read),
             ProcColumn::TotalWrite => dec_bytes_string(self.total_write),
             ProcColumn::State => self.process_char.to_string(),
-            ProcColumn::User => self
-                .user
-                .as_ref()
-                .map(|user| user.to_string())
-                .unwrap_or_else(|| "N/A".to_string()),
-            ProcColumn::Uid => self
-                .uid
-                .as_ref()
-                .map(|uid| uid.to_string())
-                .unwrap_or_else(|| "N/A".to_string()),
+            ProcColumn::User => self.user.to_labelled_string("users"),
+            ProcColumn::Uid => self.uid.to_labelled_string("UIDs"),
             #[cfg(unix)]
-            ProcColumn::Gid => self
-                .gid
-                .as_ref()
-                .map(|gid| gid.to_string())
-                .unwrap_or_else(|| "N/A".to_string()),
+            ProcColumn::Gid => self.gid.to_labelled_string("GIDs"),
+            #[cfg(unix)]
+            ProcColumn::Group => self.group.to_labelled_string("groups"),
             ProcColumn::Time => format_time(self.time),
             #[cfg(feature = "gpu")]
             ProcColumn::GpuMemValue | ProcColumn::GpuMemPercent => self.gpu_mem_usage.to_string(),
@@ -427,22 +448,12 @@ impl DataToCell<ProcColumn> for ProcWidgetData {
                     self.process_state.into()
                 }
             }
-            ProcColumn::User => self
-                .user
-                .as_ref()
-                .map(|user| user.to_string().into())
-                .unwrap_or_else(|| "N/A".into()),
-            ProcColumn::Uid => self
-                .uid
-                .as_ref()
-                .map(|uid| uid.to_string().into())
-                .unwrap_or_else(|| "N/A".into()),
+            ProcColumn::User => self.user.to_labelled_string("users").into(),
+            ProcColumn::Uid => self.uid.to_labelled_string("UIDs").into(),
             #[cfg(unix)]
-            ProcColumn::Gid => self
-                .gid
-                .as_ref()
-                .map(|gid| gid.to_string().into())
-                .unwrap_or_else(|| "N/A".into()),
+            ProcColumn::Gid => self.gid.to_labelled_string("GIDs").into(),
+            #[cfg(unix)]
+            ProcColumn::Group => self.group.to_labelled_string("groups").into(),
             ProcColumn::Time => format_time(self.time).into(),
             #[cfg(feature = "gpu")]
             ProcColumn::GpuMemValue | ProcColumn::GpuMemPercent => {
