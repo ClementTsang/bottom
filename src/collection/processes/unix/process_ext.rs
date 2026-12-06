@@ -145,6 +145,7 @@ pub(crate) trait UnixProcessExt {
                 .as_ref()
                 .and_then(|uid: &Uid| user_table.uid_to_username(*uid.inner()).ok());
             let gid: Option<Gid> = process_val.effective_group_id().map(|g| *g);
+            let group = gid.and_then(|gid| user_table.gid_to_group_name(gid).ok());
             let pid = process_val.pid().as_u32() as Pid;
             let nice = get_nice(pid);
             let priority = get_priority(pid);
@@ -171,6 +172,7 @@ pub(crate) trait UnixProcessExt {
                 uid,
                 user,
                 gid,
+                group,
                 time: if process_val.start_time() == 0 {
                     Duration::ZERO
                 } else {

@@ -205,6 +205,7 @@ fn read_proc(
     };
 
     let user = uid.and_then(|uid| user_table.uid_to_username(uid).ok());
+    let group = gid.and_then(|gid| user_table.gid_to_groupname(gid).ok());
 
     let time = if let Ok(ticks_per_sec) = u32::try_from(rustix::param::clock_ticks_per_second()) {
         if ticks_per_sec == 0 {
@@ -286,6 +287,7 @@ fn read_proc(
             uid: uid.map(Into::into),
             user,
             gid,
+            group,
             time,
             #[cfg(feature = "gpu")]
             gpu_mem: 0,

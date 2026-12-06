@@ -208,7 +208,7 @@ pub struct DataCollector {
     battery_list: Option<Vec<Battery>>,
 
     #[cfg(unix)]
-    user_table: processes::UserTable,
+    user_table: processes::AccessTable,
 
     #[cfg(feature = "gpu")]
     gpu_pids: Option<Vec<IntHashMap<Pid, (u64, u32)>>>,

@@ -28,7 +28,7 @@ You can configure which columns are shown by the process widget by setting the `
 ```toml
 [processes]
 # Pick which columns you want to use in any order..
-columns = ["cpu%", "mem%", "mem", "virt", "swap", "pid", "name", "command", "read", "write", "tread", "twrite", "state", "user", "uid", "gid", "time", "priority", "gmem", "gmem%", "gpu%", "count"]
+columns = ["cpu%", "mem%", "mem", "virt", "swap", "pid", "name", "command", "read", "write", "tread", "twrite", "state", "user", "uid", "gid", "group", "time", "priority", "gmem", "gmem%", "gpu%", "count"]
 ```
 
 By default, the following columns are used:
@@ -46,6 +46,7 @@ The values are case-insensitive.
 
     - `nice` only works on Unix platforms.
     - `gid` only works on Unix platforms.
+    - `group` only works on Unix platforms.
     - `threads` only works on Linux and macOS at the moment.
 
     Additionally, some columns may not work if certain features are disabled during compilation
