@@ -13,7 +13,7 @@ use process::*;
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use sysinfo::ProcessStatus;
 
-use super::{Pid, ProcessHarvest, UserTable, process_status_str};
+use super::{AccessTable, Pid, ProcessHarvest, process_status_str};
 use crate::collection::{DataCollector, error::CollectionResult, processes::ProcessType};
 
 /// Maximum character length of a `/proc/<PID>/stat` process name (the length is
@@ -133,8 +133,8 @@ fn get_linux_cpu_usage(
 }
 
 fn read_proc(
-    prev_proc: &PrevProcDetails, process: Process, args: ReadProcArgs, user_table: &mut UserTable,
-    thread_parent: Option<Pid>,
+    prev_proc: &PrevProcDetails, process: Process, args: ReadProcArgs,
+    user_table: &mut AccessTable, thread_parent: Option<Pid>,
 ) -> CollectionResult<(ProcessHarvest, u64)> {
     let Process {
         pid: _pid,
@@ -205,7 +205,7 @@ fn read_proc(
     };
 
     let user = uid.and_then(|uid| user_table.uid_to_username(uid).ok());
-    let group = gid.and_then(|gid| user_table.gid_to_groupname(gid).ok());
+    let group = gid.and_then(|gid| user_table.gid_to_group_name(gid).ok());
 
     let time = if let Ok(ticks_per_sec) = u32::try_from(rustix::param::clock_ticks_per_second()) {
         if ticks_per_sec == 0 {
