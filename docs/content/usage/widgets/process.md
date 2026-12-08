@@ -172,7 +172,7 @@ Note all keywords are case-insensitive. To search for a process/command that col
 | `user`                          | `user=root`                           | Matches by user; supports regex                                                  |
 | `uid`                           | `uid=1000`                            | Matches by effective UID (SID on Windows); supports regex                        |
 | `gid`                           | `gid=1000`                            | Matches by effective GID; supports regex (Unix only)                             |
-| `group`                         | `group=wheel`                         | Matches by group (from effective GID); supports regex (Unix only)                |
+| `group`                         | `group=wheel`                         | Matches by group; supports regex (Unix only)                                     |
 | `state`                         | `state=running`                       | Matches by state; supports regex                                                 |
 | `threads`                       | `threads > 10`                        | Matches the threads column; supports comparison operators (Linux/macOS only)     |
 | `()`                            | `(<COND 1> AND <COND 2>) OR <COND 3>` | Group together a condition                                                       |
