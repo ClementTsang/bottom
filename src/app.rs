@@ -69,6 +69,7 @@ pub struct AppConfigFields {
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
     pub is_advanced_kill: bool,
     pub is_read_only: bool,
+    pub disable_kill_confirmation: bool,
     #[cfg(target_os = "linux")]
     pub hide_k_threads: bool,
     #[cfg(feature = "zfs")]
@@ -1090,7 +1091,9 @@ impl App {
             {
                 let current_process = (id, pids);
 
-                let use_simple_selection = {
+                let use_simple_selection = if self.app_config_fields.disable_kill_confirmation {
+                    true
+                } else {
                     cfg_select! {
                         any(target_os = "linux", target_os = "macos", target_os = "freebsd") => {
                             !self.app_config_fields.is_advanced_kill
@@ -1104,6 +1107,10 @@ impl App {
                     current_process.1,
                     use_simple_selection,
                 );
+
+                if self.app_config_fields.disable_kill_confirmation {
+                    self.process_kill_dialog.confirm_kill();
+                }
 
                 // TODO: I don't think most of this is needed.
                 self.is_determining_widget_boundary = true;

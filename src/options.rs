@@ -350,6 +350,8 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
         flags.disable_advanced_kill,
     ));
     let is_read_only = is_flag_enabled!(read_only, args.process, config);
+    let disable_kill_confirmation =
+        is_flag_enabled_in!(disable_kill_confirmation, args.process, config.processes);
     #[cfg(target_os = "linux")]
     let hide_k_threads = enabled_option_with_deprecated!(
         args.process.hide_k_threads,
@@ -513,6 +515,7 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
         #[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
         is_advanced_kill,
         is_read_only,
+        disable_kill_confirmation,
         #[cfg(target_os = "linux")]
         hide_k_threads,
         memory_legend_position,

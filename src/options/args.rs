@@ -338,6 +338,14 @@ pub struct ProcessArgs {
     #[arg(
         long,
         action = ArgAction::SetTrue,
+        help = "Skips the confirmation dialog when stopping a process.",
+        alias = "no-kill-confirmation"
+    )]
+    pub disable_kill_confirmation: bool,
+
+    #[arg(
+        long,
+        action = ArgAction::SetTrue,
         help = "Prevents performing any actions that affect the system.",
         long_help = "Prevents performing any actions that affect the system. Disables operations such as stopping or sending signals \
                  to processes.",

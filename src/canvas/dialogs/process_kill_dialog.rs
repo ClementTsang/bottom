@@ -627,6 +627,18 @@ impl ProcessKillDialog {
         });
     }
 
+    /// Confirm the kill immediately, as if the user accepted the simple
+    /// confirmation dialog.
+    pub fn confirm_kill(&mut self) {
+        if let ProcessKillDialogState::Selecting(state) = &mut self.state
+            && let ButtonState::Simple { yes, .. } = &mut state.button_state
+        {
+            *yes = true;
+        }
+
+        self.on_enter();
+    }
+
     pub fn handle_redraw(&mut self) {
         // FIXME: Not sure if we need this. We can probably handle this better
         // in the draw function later.

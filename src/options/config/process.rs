@@ -54,6 +54,9 @@ pub(crate) struct ProcessesConfig {
     )]
     pub disable_advanced_kill: Option<bool>,
 
+    /// Skip the confirmation dialog when stopping a process.
+    pub disable_kill_confirmation: Option<bool>,
+
     /// Defaults to showing process memory usage by value.
     pub default_memory_value: Option<bool>,
 
