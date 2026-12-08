@@ -262,7 +262,7 @@ impl std::str::FromStr for PrefixType {
             result = User;
         } else if multi_eq_ignore_ascii_case!(s, "uid") {
             result = Uid;
-        } else if multi_eq_ignore_ascii_case!(s, "gid") {
+        } else if cfg!(unix) && multi_eq_ignore_ascii_case!(s, "gid") {
             #[cfg(unix)]
             {
                 result = Gid;
@@ -271,7 +271,7 @@ impl std::str::FromStr for PrefixType {
             {
                 return Err(QueryError::new("'gid' only works on Unix platforms"));
             }
-        } else if multi_eq_ignore_ascii_case!(s, "group") {
+        } else if cfg!(unix) && multi_eq_ignore_ascii_case!(s, "group") {
             #[cfg(unix)]
             {
                 result = Group;
@@ -282,7 +282,7 @@ impl std::str::FromStr for PrefixType {
             }
         } else if multi_eq_ignore_ascii_case!(s, "time") {
             result = Time;
-        } else if multi_eq_ignore_ascii_case!(s, "nice") {
+        } else if cfg!(unix) && multi_eq_ignore_ascii_case!(s, "nice") {
             #[cfg(unix)]
             {
                 result = Nice;
@@ -293,7 +293,9 @@ impl std::str::FromStr for PrefixType {
             }
         } else if multi_eq_ignore_ascii_case!(s, "priority") {
             result = Priority;
-        } else if multi_eq_ignore_ascii_case!(s, "threads") {
+        } else if cfg!(any(target_os = "linux", target_os = "macos"))
+            && multi_eq_ignore_ascii_case!(s, "threads")
+        {
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             {
                 result = Threads;
