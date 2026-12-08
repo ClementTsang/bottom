@@ -1276,7 +1276,7 @@ mod tests {
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     #[test]
     fn threads_query_skipped() {
-        let err = parse_query_no_options("threads > 5")
+        parse_query_no_options("threads > 5")
             .expect_err("this type of query is not supported on this platform, it should fail!");
 
         parse_query_no_options("threads").expect(
