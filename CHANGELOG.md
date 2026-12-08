@@ -38,11 +38,13 @@ That said, these are more guidelines rather than hard rules, though the project 
 - [#2357](https://github.com/ClementTsang/bottom/pull/2357): Add UID column and searching for the process widget.
 - [#2358](https://github.com/ClementTsang/bottom/pull/2358): Add GID column and searching for the process widget on Unix systems.
 - [#2356](https://github.com/ClementTsang/bottom/pull/2356): Add support for collecting Intel VRAM usage on Linux.
+- [#2360](https://github.com/ClementTsang/bottom/pull/2360): A a group column and searching for the process widget on Unix systems.
 
 ### Changes
 
 - [#2296](https://github.com/ClementTsang/bottom/pull/2296): Better truncate CPU usage strings with small widths.
 - [#2351](https://github.com/ClementTsang/bottom/pull/2351): Show `--config` instead of `--config_location` in help menu; `config_location` (and `config-location`) remain valid aliases.
+- [#2360](https://github.com/ClementTsang/bottom/pull/2360): Show the user column in grouped process mode, and show a count (e.g. `2 users`) for user, UID, GID, and group columns with multiple distinct values.
 
 ### Bug Fixes
 

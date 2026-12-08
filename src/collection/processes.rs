@@ -68,7 +68,7 @@ cfg_select! {
 }
 
 /// A user ID.
-#[derive(Debug, Clone, PartialEq, PartialOrd)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Uid {
     inner: InnerUid,
 }
@@ -191,6 +191,10 @@ pub struct ProcessHarvest {
     /// This is the *effective* group ID of the process.
     #[cfg(unix)]
     pub gid: Option<Gid>,
+
+    /// This is the process' group, based on the effective group ID.
+    #[cfg(unix)]
+    pub group: Option<Arc<str>>,
 
     /// Gpu memory usage as bytes.
     #[cfg(feature = "gpu")]

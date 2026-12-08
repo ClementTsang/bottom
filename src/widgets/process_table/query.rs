@@ -96,6 +96,7 @@ impl Default for QueryOptions {
 /// - MEM: Use prefix `mem`.
 /// - STATE: Use prefix `state`.
 /// - USER: Use prefix `user`.
+/// - GROUP: Use prefix `group`.
 /// - Read/s: Use prefix `r`.
 /// - Write/s: Use prefix `w`.
 /// - Total read: Use prefix `read`.
@@ -194,6 +195,8 @@ enum PrefixType {
     Uid,
     #[cfg(unix)]
     Gid,
+    #[cfg(unix)]
+    Group,
     Time,
     #[cfg(unix)]
     Nice,
@@ -218,7 +221,7 @@ impl PrefixType {
             | PrefixType::User
             | PrefixType::Uid => true,
             #[cfg(unix)]
-            PrefixType::Gid => true,
+            PrefixType::Gid | PrefixType::Group => true,
             _ => false,
         }
     }
@@ -259,7 +262,7 @@ impl std::str::FromStr for PrefixType {
             result = User;
         } else if multi_eq_ignore_ascii_case!(s, "uid") {
             result = Uid;
-        } else if multi_eq_ignore_ascii_case!(s, "gid") {
+        } else if cfg!(unix) && multi_eq_ignore_ascii_case!(s, "gid") {
             #[cfg(unix)]
             {
                 result = Gid;
@@ -268,9 +271,18 @@ impl std::str::FromStr for PrefixType {
             {
                 return Err(QueryError::new("'gid' only works on Unix platforms"));
             }
+        } else if cfg!(unix) && multi_eq_ignore_ascii_case!(s, "group") {
+            #[cfg(unix)]
+            {
+                result = Group;
+            }
+            #[cfg(not(unix))]
+            {
+                return Err(QueryError::new("'group' only works on Unix platforms"));
+            }
         } else if multi_eq_ignore_ascii_case!(s, "time") {
             result = Time;
-        } else if multi_eq_ignore_ascii_case!(s, "nice") {
+        } else if cfg!(unix) && multi_eq_ignore_ascii_case!(s, "nice") {
             #[cfg(unix)]
             {
                 result = Nice;
@@ -281,7 +293,9 @@ impl std::str::FromStr for PrefixType {
             }
         } else if multi_eq_ignore_ascii_case!(s, "priority") {
             result = Priority;
-        } else if multi_eq_ignore_ascii_case!(s, "threads") {
+        } else if cfg!(any(target_os = "linux", target_os = "macos"))
+            && multi_eq_ignore_ascii_case!(s, "threads")
+        {
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             {
                 result = Threads;
@@ -1261,9 +1275,13 @@ mod tests {
 
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     #[test]
-    fn threads_query_unsupported() {
-        let err = parse_query_no_options("threads > 5").unwrap_err();
-        assert!(err.to_string().contains("Linux"));
+    fn threads_query_skipped() {
+        parse_query_no_options("threads > 5")
+            .expect_err("this type of query is not supported on this platform, it should fail!");
+
+        parse_query_no_options("threads").expect(
+            "this should be fine on non-Linux/macOS, it falls back to treating it as a name",
+        );
     }
 
     /// `!=` with a non-numeric RHS should fail.
@@ -1374,6 +1392,39 @@ mod tests {
         parse_query_no_options("gid >= 1000").unwrap_err();
     }
 
+    /// Test that group queries work/fail where expected.
+    #[cfg(unix)]
+    #[test]
+    fn test_group_queries() {
+        let wheel = ProcessHarvest {
+            group: Some("wheel".into()),
+            ..Default::default()
+        };
+
+        let staff = ProcessHarvest {
+            group: Some("staff".into()),
+            ..Default::default()
+        };
+
+        let no_group = ProcessHarvest::default();
+
+        // Test match.
+        let query = parse_query_no_options("group = wheel").unwrap();
+        assert!(query.check(&wheel, false));
+        assert!(!query.check(&staff, false));
+
+        // N/A won't match.
+        assert!(!query.check(&no_group, false));
+
+        // Test NEQ
+        let query_ne = parse_query_no_options("group != wheel").unwrap();
+        assert!(query_ne.check(&staff, false));
+        assert!(!query_ne.check(&wheel, false));
+
+        // Numeric queries should fail.
+        parse_query_no_options("group >= 1000").unwrap_err();
+    }
+
     /// This was previously a bug! We're testing against it now.
     #[test]
     fn ensure_non_numeric_gt_lt_is_rejected() {
@@ -1392,5 +1443,9 @@ mod tests {
         // GID
         parse_query_no_options("gid > 1000").unwrap_err();
         parse_query_no_options("gid < 1000").unwrap_err();
+
+        // Group
+        parse_query_no_options("group > wheel").unwrap_err();
+        parse_query_no_options("group < wheel").unwrap_err();
     }
 }
