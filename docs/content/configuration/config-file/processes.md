@@ -44,10 +44,8 @@ The values are case-insensitive.
 
     Note that there are also some columns that only work on certain platforms:
 
-    - `nice` only works on Unix platforms.
-    - `gid` only works on Unix platforms.
-    - `group` only works on Unix platforms.
-    - `threads` only works on Linux and macOS at the moment.
+    - `nice`, `gid`, and `group` only work on Unix platforms
+    - `threads` only works on Linux and macOS at the moment
 
     Additionally, some columns may not work if certain features are disabled during compilation
     (e.g. the GPU columns will not work if the `gpu` feature is disabled).
