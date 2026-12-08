@@ -1275,9 +1275,13 @@ mod tests {
 
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     #[test]
-    fn threads_query_unsupported() {
-        let err = parse_query_no_options("threads > 5").unwrap_err();
-        assert!(err.to_string().contains("Linux"));
+    fn threads_query_skipped() {
+        let err = parse_query_no_options("threads > 5")
+            .expect_err("this type of query is not supported on this platform, it should fail!");
+
+        parse_query_no_options("threads").expect(
+            "this should be fine on non-Linux/macOS, it falls back to treating it as a name",
+        );
     }
 
     /// `!=` with a non-numeric RHS should fail.
