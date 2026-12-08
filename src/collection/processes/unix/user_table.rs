@@ -43,7 +43,9 @@ impl AccessTable {
     /// will be cached for future accesses.
     pub fn gid_to_group_name(&mut self, gid: libc::gid_t) -> CollectionResult<Arc<str>> {
         if let Some(group) = self.gid_group_mapping.get(&gid) {
-            group.clone().ok_or_else(|| "could not get group name".into())
+            group
+                .clone()
+                .ok_or_else(|| "could not get group name".into())
         } else {
             // SAFETY: getgrgid returns a null pointer if no group entry is
             // found for the gid which we check.
