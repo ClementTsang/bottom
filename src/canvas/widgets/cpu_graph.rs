@@ -15,6 +15,7 @@ use crate::{
     },
     collection::cpu::CpuData,
     components::time_series::GraphDrawCtx,
+    options::config::cpu::CpuLegendPosition,
     widgets::CpuWidgetState,
 };
 
@@ -23,12 +24,15 @@ const ALL_POSITION: usize = 0;
 
 impl Painter {
     pub fn draw_cpu(&self, f: &mut Frame<'_>, app_state: &mut App, draw_loc: Rect, widget_id: u64) {
+        let legend_position = app_state.app_config_fields.cpu_legend_position;
         let legend_width = (draw_loc.width as f64 * 0.15) as u16;
 
-        if legend_width < 6 {
+        if legend_position == CpuLegendPosition::None || legend_width < 6 {
             // Skip drawing legend
-            if app_state.current_widget.widget_id == (widget_id + 1) {
-                if app_state.app_config_fields.cpu_left_legend {
+            if legend_position != CpuLegendPosition::None
+                && app_state.current_widget.widget_id == (widget_id + 1)
+            {
+                if legend_position == CpuLegendPosition::Left {
                     app_state.move_widget_selection(&WidgetDirection::Right);
                 } else {
                     app_state.move_widget_selection(&WidgetDirection::Left);
@@ -52,7 +56,7 @@ impl Painter {
         } else {
             let graph_width = draw_loc.width - legend_width;
             let (graph_index, legend_index, constraints) =
-                if app_state.app_config_fields.cpu_left_legend {
+                if legend_position == CpuLegendPosition::Left {
                     (
                         1,
                         0,

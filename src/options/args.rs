@@ -506,6 +506,7 @@ pub struct CpuArgs {
         long,
         action = ArgAction::SetTrue,
         help = "Puts the CPU chart legend on the left side.",
+        long_help = "Puts the CPU chart legend on the left side. Takes precedence over the cpu.legend_position setting.",
         alias = "cpu-left-legend"
     )]
     pub cpu_left_legend: bool,

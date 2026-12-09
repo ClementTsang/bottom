@@ -32,14 +32,36 @@ You can hide the average CPU entry entirely by setting `cpu.hide_avg_cpu`. Defau
 hide_avg_cpu = true
 ```
 
-## Place legend on the left
+## Legend position
 
-You can place the CPU chart legend on the left side by setting `cpu.left_legend`. Defaults to `false`.
+You can set where the CPU chart legend is placed with `cpu.legend_position`. Valid values are `"left"`, `"right"`, or `"none"`. Defaults to `"right"`.
+
+If set to `"none"`, note that at the moment you
+cannot control which entry is shown.
+
+```toml
+[cpu]
+legend_position = "none"
+```
+
+### Place legend on the left
+
+You can place the CPU chart legend on the left by doing:
+
+```toml
+[cpu]
+legend_position = "left"
+```
+
+For backwards compatibility, setting `cpu.left_legend` to
+`true` also works (defaults to `false`):
 
 ```toml
 [cpu]
 left_legend = true
 ```
+
+If both `left_legend = true` and `legend_position` are set, `left_legend` will take precedence as if `legend_position` was set to `"left"`.
 
 ## Average CPU row
 

@@ -28,7 +28,7 @@ use starship_battery::Manager;
 
 use self::{
     args::BottomArgs,
-    config::{IgnoreList, StringOrNum, layout::Row},
+    config::{IgnoreList, StringOrNum, cpu::CpuLegendPosition, layout::Row},
 };
 use crate::{
     app::{filter::Filter, layout_manager::*, *},
@@ -470,12 +470,7 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
         show_average_cpu: get_show_average_cpu(args, config),
         show_cpu_decimal: config_or!(config, cpu.show_decimal, false),
         use_dot: is_flag_enabled!(dot_marker, args.general, config),
-        cpu_left_legend: enabled_option_with_deprecated!(
-            args.cpu.cpu_left_legend,
-            config,
-            cpu.left_legend,
-            flags.cpu_left_legend,
-        ),
+        cpu_legend_position: get_cpu_legend_position(args, config),
         use_current_cpu_total: enabled_option_with_deprecated!(
             args.process.current_usage,
             config,
@@ -896,12 +891,7 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
 fn get_widget_layout(
     args: &BottomArgs, config: &Config,
 ) -> OptionResult<(BottomLayout, u64, Option<BottomWidgetType>)> {
-    let cpu_left_legend = enabled_option_with_deprecated!(
-        args.cpu.cpu_left_legend,
-        config,
-        cpu.left_legend,
-        flags.cpu_left_legend,
-    );
+    let cpu_legend_position = get_cpu_legend_position(args, config);
 
     let (default_widget_type, mut default_widget_count) =
         get_default_widget_and_count(args, config)?;
@@ -940,7 +930,7 @@ fn get_widget_layout(
                         &mut default_widget_id,
                         &default_widget_type,
                         &mut default_widget_count,
-                        cpu_left_legend,
+                        cpu_legend_position,
                     )
                     .map_err(|err| OptionError::config(err.to_string()))
                 })
@@ -1107,6 +1097,25 @@ fn get_show_average_cpu(args: &BottomArgs, config: &Config) -> bool {
     }
 
     true
+}
+
+fn get_cpu_legend_position(args: &BottomArgs, config: &Config) -> CpuLegendPosition {
+    let left_legend = enabled_option_with_deprecated!(
+        args.cpu.cpu_left_legend,
+        config,
+        cpu.left_legend,
+        flags.cpu_left_legend,
+    );
+
+    if left_legend {
+        CpuLegendPosition::Left
+    } else {
+        config
+            .cpu
+            .as_ref()
+            .and_then(|cpu| cpu.legend_position)
+            .unwrap_or_default()
+    }
 }
 
 // I hate this too.

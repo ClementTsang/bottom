@@ -12,6 +12,17 @@ pub(crate) enum CpuDefault {
     Average,
 }
 
+/// Where to place the CPU chart legend.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "generate_schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum CpuLegendPosition {
+    Left,
+    #[default]
+    Right,
+    None,
+}
+
 /// CPU column settings.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[cfg_attr(feature = "generate_schema", derive(schemars::JsonSchema))]
@@ -27,8 +38,12 @@ pub(crate) struct CpuConfig {
     /// Whether to hide the average CPU entry.
     pub(crate) hide_avg_cpu: Option<bool>,
 
-    /// Whether to put the CPU chart legend on the left side.
+    /// Whether to put the CPU chart legend on the left side. If set to true, this takes
+    /// precedence over `legend_position`.
     pub(crate) left_legend: Option<bool>,
+
+    /// Where to place the CPU chart legend. One of "left", "right" (default), or "none".
+    pub(crate) legend_position: Option<CpuLegendPosition>,
 
     /// Whether to give the average CPU entry a dedicated row in basic mode.
     pub(crate) basic_average_cpu_row: Option<bool>,
