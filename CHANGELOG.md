@@ -39,6 +39,7 @@ That said, these are more guidelines rather than hard rules, though the project 
 - [#2358](https://github.com/ClementTsang/bottom/pull/2358): Add GID column and searching for the process widget on Unix systems.
 - [#2356](https://github.com/ClementTsang/bottom/pull/2356): Add support for collecting Intel VRAM usage on Linux.
 - [#2360](https://github.com/ClementTsang/bottom/pull/2360): A a group column and searching for the process widget on Unix systems.
+- [#2364](https://github.com/ClementTsang/bottom/pull/2364): Add improved CPU legend location options.
 
 ### Changes
 
