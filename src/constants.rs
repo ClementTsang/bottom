@@ -474,6 +474,9 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 # Whether to show a decimal place for CPU usage values.
 #show_decimal = false
 
+# Where to place the CPU chart legend. One of "left", "right" (default), or "none".
+#legend_position = "right"
+
 # Disk widget configuration
 #[disk]
 

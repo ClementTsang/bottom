@@ -191,10 +191,21 @@
           ]
         },
         "left_legend": {
-          "description": "Whether to put the CPU chart legend on the left side.",
+          "description": "Whether to put the CPU chart legend on the left side. If set to true, this takes\nprecedence over `legend_position`.",
           "type": [
             "boolean",
             "null"
+          ]
+        },
+        "legend_position": {
+          "description": "Where to place the CPU chart legend. One of \"left\", \"right\" (default), or \"none\".",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CpuLegendPosition"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "show_decimal": {
@@ -212,6 +223,15 @@
       "enum": [
         "all",
         "average"
+      ]
+    },
+    "CpuLegendPosition": {
+      "description": "Where to place the CPU chart legend.",
+      "type": "string",
+      "enum": [
+        "left",
+        "right",
+        "none"
       ]
     },
     "CpuStyle": {

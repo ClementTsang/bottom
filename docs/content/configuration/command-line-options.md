@@ -61,11 +61,11 @@ see information on these options by running `btm -h`, or run `btm --help` to dis
 
 ## CPU Options
 
-| Option                | Behaviour                                         |
-| --------------------- | ------------------------------------------------- |
-| `--cpu_left_legend`   | Puts the CPU chart legend on the left side.       |
-| `--default_cpu_entry` | Sets which CPU entry type is selected by default. |
-| `-a, --hide_avg_cpu`  | Hides the average CPU usage entry.                |
+| Option                             | Behaviour                                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------------------ |
+| `--cpu_left_legend`                | Puts the CPU chart legend on the left side. Takes precedence over `cpu.legend_position`.   |
+| `--default_cpu_entry`              | Sets which CPU entry type is selected by default.                                          |
+| `-a, --hide_avg_cpu`               | Hides the average CPU usage entry.                                                         |
 
 ## Memory Options
 

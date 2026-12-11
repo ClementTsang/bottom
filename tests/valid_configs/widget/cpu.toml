@@ -3,4 +3,5 @@
 [cpu]
 hide_avg_cpu = true
 left_legend = true
+legend_position = "none"
 basic_average_cpu_row = true

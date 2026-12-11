@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{app::layout_manager::*, options::OptionResult};
+use crate::{
+    app::layout_manager::*,
+    options::{OptionResult, config::cpu::CpuLegendPosition},
+};
 
 /// Represents a row. This has a length of some sort (optional) and a vector
 /// of children.
@@ -13,29 +16,40 @@ pub struct Row {
     pub child: Option<Vec<RowChildren>>,
 }
 
-fn new_cpu(cpu_left_legend: bool, iter_id: &mut u64) -> BottomColRow {
+fn new_cpu(legend_position: CpuLegendPosition, iter_id: &mut u64) -> BottomColRow {
     let cpu_id = *iter_id;
-    *iter_id += 1;
-    let legend_id = *iter_id;
 
-    if cpu_left_legend {
-        BottomColRow::new(vec![
-            BottomWidget::new(BottomWidgetType::CpuLegend, legend_id)
-                .canvas_handled()
-                .with_ratio_override(3)
-                .parent_reflector(Some((WidgetDirection::Right, 1))),
-            BottomWidget::new(BottomWidgetType::Cpu, cpu_id).grow(Some(17)),
-        ])
-    } else {
-        BottomColRow::new(vec![
-            BottomWidget::new(BottomWidgetType::Cpu, cpu_id).grow(Some(17)),
-            BottomWidget::new(BottomWidgetType::CpuLegend, legend_id)
-                .canvas_handled()
-                .with_ratio_override(3)
-                .parent_reflector(Some((WidgetDirection::Left, 1))),
-        ])
+    match legend_position {
+        CpuLegendPosition::Left => {
+            *iter_id += 1;
+            let legend_id = *iter_id;
+
+            BottomColRow::new(vec![
+                BottomWidget::new(BottomWidgetType::CpuLegend, legend_id)
+                    .canvas_handled()
+                    .with_ratio_override(3)
+                    .parent_reflector(Some((WidgetDirection::Right, 1))),
+                BottomWidget::new(BottomWidgetType::Cpu, cpu_id).grow(Some(17)),
+            ])
+            .total_widget_ratio(20)
+        }
+        CpuLegendPosition::Right => {
+            *iter_id += 1;
+            let legend_id = *iter_id;
+
+            BottomColRow::new(vec![
+                BottomWidget::new(BottomWidgetType::Cpu, cpu_id).grow(Some(17)),
+                BottomWidget::new(BottomWidgetType::CpuLegend, legend_id)
+                    .canvas_handled()
+                    .with_ratio_override(3)
+                    .parent_reflector(Some((WidgetDirection::Left, 1))),
+            ])
+            .total_widget_ratio(20)
+        }
+        CpuLegendPosition::None => {
+            BottomColRow::new(vec![BottomWidget::new(BottomWidgetType::Cpu, cpu_id)])
+        }
     }
-    .total_widget_ratio(20)
 }
 
 fn new_proc_sort(sort_id: u64) -> BottomWidget {
@@ -57,7 +71,7 @@ impl Row {
     pub fn convert_row_to_bottom_row(
         &self, iter_id: &mut u64, total_height_ratio: &mut u16, default_widget_id: &mut u64,
         default_widget_type: &Option<BottomWidgetType>, default_widget_count: &mut u64,
-        cpu_left_legend: bool,
+        legend_position: CpuLegendPosition,
     ) -> OptionResult<BottomRow> {
         // TODO: In the future we want to also add percentages.
         // But for MVP, we aren't going to bother.
@@ -95,7 +109,7 @@ impl Row {
 
                         children.push(match widget_type {
                             BottomWidgetType::Cpu => {
-                                BottomCol::new(vec![new_cpu(cpu_left_legend, iter_id)])
+                                BottomCol::new(vec![new_cpu(legend_position, iter_id)])
                                     .ratio(width_ratio)
                             }
                             BottomWidgetType::Proc => {
@@ -157,7 +171,7 @@ impl Row {
                                     total_col_row_ratio += col_row_height_ratio;
 
                                     col_row_children.push(
-                                        new_cpu(cpu_left_legend, iter_id)
+                                        new_cpu(legend_position, iter_id)
                                             .ratio(col_row_height_ratio),
                                     );
                                 }
@@ -268,7 +282,7 @@ mod test {
 
     fn test_create_layout(
         rows: &[Row], default_widget_id: u64, default_widget_type: Option<BottomWidgetType>,
-        default_widget_count: u64, left_legend: bool,
+        default_widget_count: u64, cpu_legend_position: CpuLegendPosition,
     ) -> BottomLayout {
         let mut iter_id = 0; // A lazy way of forcing unique IDs *shrugs*
         let mut total_height_ratio = 0;
@@ -285,7 +299,7 @@ mod test {
                         &mut default_widget_id,
                         &default_widget_type,
                         &mut default_widget_count,
-                        left_legend,
+                        cpu_legend_position,
                     )
                 })
                 .collect::<OptionResult<Vec<_>>>()
@@ -301,7 +315,8 @@ mod test {
     /// Tests the default setup.
     fn test_default_movement() {
         let rows = from_str::<Config>(DEFAULT_LAYOUT).unwrap().row.unwrap();
-        let ret_bottom_layout = test_create_layout(&rows, DEFAULT_WIDGET_ID, None, 1, false);
+        let ret_bottom_layout =
+            test_create_layout(&rows, DEFAULT_WIDGET_ID, None, 1, CpuLegendPosition::Right);
 
         // Simple tests for the top CPU widget
         assert_eq!(
@@ -379,7 +394,8 @@ mod test {
             .unwrap()
             .row
             .unwrap();
-        let ret_bottom_layout = test_create_layout(&rows, DEFAULT_WIDGET_ID, None, 1, false);
+        let ret_bottom_layout =
+            test_create_layout(&rows, DEFAULT_WIDGET_ID, None, 1, CpuLegendPosition::Right);
 
         // Simple tests for the top CPU widget
         assert_eq!(
@@ -422,7 +438,8 @@ mod test {
     /// Tests using cpu_left_legend.
     fn test_cpu_left_legend() {
         let rows = from_str::<Config>(DEFAULT_LAYOUT).unwrap().row.unwrap();
-        let ret_bottom_layout = test_create_layout(&rows, DEFAULT_WIDGET_ID, None, 1, true);
+        let ret_bottom_layout =
+            test_create_layout(&rows, DEFAULT_WIDGET_ID, None, 1, CpuLegendPosition::Left);
 
         // Legend
         assert_eq!(
@@ -462,6 +479,25 @@ mod test {
     }
 
     #[test]
+    /// Tests hiding the CPU legend.
+    fn test_cpu_no_legend() {
+        let rows = from_str::<Config>(DEFAULT_LAYOUT).unwrap().row.unwrap();
+        let ret_bottom_layout =
+            test_create_layout(&rows, DEFAULT_WIDGET_ID, None, 1, CpuLegendPosition::None);
+
+        let cpu_row = &ret_bottom_layout.rows[0].children[0].children[0];
+        assert_eq!(cpu_row.children.len(), 1);
+
+        let cpu_widget = &cpu_row.children[0];
+        assert_eq!(cpu_widget.widget_type, BottomWidgetType::Cpu);
+        assert_eq!(cpu_widget.widget_id, 1);
+        assert_eq!(cpu_widget.down_neighbour, Some(2));
+        assert_eq!(cpu_widget.right_neighbour, None);
+        assert_eq!(cpu_widget.left_neighbour, None);
+        assert_eq!(cpu_widget.up_neighbour, None);
+    }
+
+    #[test]
     /// Tests explicit default widget.
     fn test_default_widget_in_layout() {
         let proc_layout = r#"
@@ -487,7 +523,7 @@ mod test {
         let mut default_widget_count = 1;
         let mut default_widget_id = DEFAULT_WIDGET_ID;
         let default_widget_type = None;
-        let cpu_left_legend = false;
+        let cpu_legend_position = CpuLegendPosition::Right;
 
         let mut ret_bottom_layout = BottomLayout {
             rows: rows
@@ -499,7 +535,7 @@ mod test {
                         &mut default_widget_id,
                         &default_widget_type,
                         &mut default_widget_count,
-                        cpu_left_legend,
+                        cpu_legend_position,
                     )
                 })
                 .collect::<OptionResult<Vec<_>>>()
@@ -520,7 +556,7 @@ mod test {
         let mut default_widget_count = 3;
         let mut default_widget_id = DEFAULT_WIDGET_ID;
         let default_widget_type = Some(BottomWidgetType::Proc);
-        let cpu_left_legend = false;
+        let cpu_legend_position = CpuLegendPosition::Right;
 
         let mut ret_bottom_layout = BottomLayout {
             rows: rows
@@ -532,7 +568,7 @@ mod test {
                         &mut default_widget_id,
                         &default_widget_type,
                         &mut default_widget_count,
-                        cpu_left_legend,
+                        cpu_legend_position,
                     )
                 })
                 .collect::<OptionResult<Vec<_>>>()
@@ -547,7 +583,8 @@ mod test {
     #[test]
     fn test_proc_custom_layout() {
         let rows = from_str::<Config>(PROC_LAYOUT).unwrap().row.unwrap();
-        let ret_bottom_layout = test_create_layout(&rows, DEFAULT_WIDGET_ID, None, 1, false);
+        let ret_bottom_layout =
+            test_create_layout(&rows, DEFAULT_WIDGET_ID, None, 1, CpuLegendPosition::Right);
 
         // First proc widget
         assert_eq!(

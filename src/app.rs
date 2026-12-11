@@ -21,7 +21,7 @@ use crate::{
     },
     components::time_series::TimeseriesState,
     constants,
-    options::config::flags::TableGap,
+    options::config::{cpu::CpuLegendPosition, flags::TableGap},
     utils::data_units::DataUnit,
     widgets::{
         DiskWidgetColumn, ProcWidgetColumn, ProcWidgetMode, TempWidgetColumn, TreeCollapsed,
@@ -45,7 +45,7 @@ pub struct AppConfigFields {
     pub update_rate: u64,
     pub temperature_type: TemperatureType,
     pub use_dot: bool,
-    pub cpu_left_legend: bool,
+    pub cpu_legend_position: CpuLegendPosition,
     pub show_average_cpu: bool, // TODO: Unify this in CPU options
     pub show_cpu_decimal: bool,
     pub use_current_cpu_total: bool,
@@ -1772,7 +1772,7 @@ impl App {
             {
                 self.current_widget = proc_sort_widget.clone(); // TODO: Could I remove this clone w/ static references?
             }
-        } else if self.app_config_fields.cpu_left_legend {
+        } else if self.app_config_fields.cpu_legend_position == CpuLegendPosition::Left {
             if let BottomWidgetType::Cpu = self.current_widget.widget_type
                 && let Some(current_widget) = self.widget_map.get(&self.current_widget.widget_id)
                 && let Some(cpu_widget_state) = self
@@ -1802,7 +1802,7 @@ impl App {
             {
                 self.current_widget = proc_sort_widget.clone();
             }
-        } else if self.app_config_fields.cpu_left_legend {
+        } else if self.app_config_fields.cpu_legend_position == CpuLegendPosition::Left {
             if let BottomWidgetType::CpuLegend = self.current_widget.widget_type
                 && let Some(current_widget) = self.widget_map.get(&self.current_widget.widget_id)
                 && let Some(new_widget_id) = current_widget.right_neighbour
@@ -1810,7 +1810,8 @@ impl App {
             {
                 self.current_widget = new_widget.clone();
             }
-        } else if let BottomWidgetType::Cpu = self.current_widget.widget_type
+        } else if self.app_config_fields.cpu_legend_position == CpuLegendPosition::Right
+            && let BottomWidgetType::Cpu = self.current_widget.widget_type
             && let Some(current_widget) = self.widget_map.get(&self.current_widget.widget_id)
             && let Some(cpu_widget_state) = self
                 .states
