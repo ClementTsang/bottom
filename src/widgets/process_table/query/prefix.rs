@@ -69,11 +69,11 @@ pub(super) enum Prefix {
 }
 
 impl Prefix {
-    pub(super) fn check(&self, process: &ProcessHarvest) -> bool {
+    pub(super) fn check(&self, process: &ProcessHarvest, has_name_column: bool) -> bool {
         match self {
-            Prefix::Or(or) => or.check(process),
-            Prefix::Attribute(attribute) => attribute.check(process),
-            Prefix::Negate(inner) => !inner.check(process),
+            Prefix::Or(or) => or.check(process, has_name_column),
+            Prefix::Attribute(attribute) => attribute.check(process, has_name_column),
+            Prefix::Negate(inner) => !inner.check(process, has_name_column),
         }
     }
 

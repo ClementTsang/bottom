@@ -485,7 +485,10 @@ impl ProcWidgetState {
             .filter_map(|(pid, process)| {
                 if search_query
                     .as_ref()
-                    .map(|q| q.check(process))
+                    .map(|q| {
+                        let has_name = self.column_mapping.contains(&ProcColumn::Name);
+                        q.check(process, has_name)
+                    })
                     .unwrap_or(true)
                 {
                     #[cfg(target_os = "linux")]
@@ -749,7 +752,10 @@ impl ProcWidgetState {
 
             search_query
                 .as_ref()
-                .map(|query| query.check(process))
+                .map(|query| {
+                    let has_name = self.column_mapping.contains(&ProcColumn::Name);
+                    query.check(process, has_name)
+                })
                 .unwrap_or(true)
         });
 

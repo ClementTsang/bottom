@@ -18,11 +18,11 @@ pub(super) struct And {
 }
 
 impl And {
-    pub(super) fn check(&self, process: &ProcessHarvest) -> bool {
+    pub(super) fn check(&self, process: &ProcessHarvest, has_name_column: bool) -> bool {
         if let Some(rhs) = &self.rhs {
-            self.lhs.check(process) && rhs.check(process)
+            self.lhs.check(process, has_name_column) && rhs.check(process, has_name_column)
         } else {
-            self.lhs.check(process)
+            self.lhs.check(process, has_name_column)
         }
     }
 }

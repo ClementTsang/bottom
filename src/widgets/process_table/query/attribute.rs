@@ -46,7 +46,7 @@ pub(super) enum ProcessAttribute {
 }
 
 impl ProcessAttribute {
-    pub(super) fn check(&self, process: &ProcessHarvest) -> bool {
+    pub(super) fn check(&self, process: &ProcessHarvest, has_name_column: bool) -> bool {
         match self {
             ProcessAttribute::Empty => true,
             ProcessAttribute::Pid(re) => re.is_match(process.pid.to_string().as_str()),
@@ -58,9 +58,12 @@ impl ProcessAttribute {
             ProcessAttribute::TotalRead(cmp) => cmp.check(process.total_read as f64),
             ProcessAttribute::TotalWrite(cmp) => cmp.check(process.total_write as f64),
             ProcessAttribute::Name(re) => {
-                // TODO: Note that to preserve backwards-compatibility in terms of behaviour, we'll want to make it
-                // so that if there is no name column, we fall back to command instead.
-                re.is_match(process.name.as_str())
+                if has_name_column {
+                    re.is_match(process.name.as_str())
+                } else {
+                    // Fall back to command when name column is not configured
+                    re.is_match(process.command.as_str())
+                }
             }
             ProcessAttribute::Command(re) => re.is_match(process.command.as_str()),
             ProcessAttribute::State(re) => re.is_match(process.process_state.0),

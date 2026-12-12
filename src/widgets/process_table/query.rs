@@ -170,8 +170,10 @@ pub struct ProcessQuery {
 }
 
 impl ProcessQuery {
-    pub(crate) fn check(&self, process: &ProcessHarvest) -> bool {
-        self.query.iter().all(|ok| ok.check(process))
+    pub(crate) fn check(&self, process: &ProcessHarvest, has_name_column: bool) -> bool {
+        self.query
+            .iter()
+            .all(|ok| ok.check(process, has_name_column))
     }
 }
 
@@ -344,9 +346,9 @@ mod tests {
         let contains = simple_process("test string");
         let invalid = simple_process("no");
 
-        assert!(query.check(&exact_match));
-        assert!(query.check(&contains));
-        assert!(!query.check(&invalid));
+        assert!(query.check(&exact_match, true));
+        assert!(query.check(&contains, true));
+        assert!(!query.check(&invalid, true));
     }
 
     #[test]
@@ -357,9 +359,9 @@ mod tests {
         let b = simple_process("b");
         let invalid = simple_process("c");
 
-        assert!(query.check(&a));
-        assert!(query.check(&b));
-        assert!(!query.check(&invalid));
+        assert!(query.check(&a, true));
+        assert!(query.check(&b, true));
+        assert!(!query.check(&invalid, true));
     }
 
     #[test]
@@ -371,10 +373,10 @@ mod tests {
         let c = simple_process("c");
         let a_and_b = simple_process("a and b");
 
-        assert!(!query.check(&a));
-        assert!(!query.check(&b));
-        assert!(!query.check(&c));
-        assert!(query.check(&a_and_b));
+        assert!(!query.check(&a, true));
+        assert!(!query.check(&b, true));
+        assert!(!query.check(&c, true));
+        assert!(query.check(&a_and_b, true));
     }
 
     #[test]
@@ -386,10 +388,10 @@ mod tests {
         let c = simple_process("c");
         let all = simple_process("a b c");
 
-        assert!(!query.check(&a));
-        assert!(!query.check(&b));
-        assert!(!query.check(&c));
-        assert!(query.check(&all));
+        assert!(!query.check(&a, true));
+        assert!(!query.check(&b, true));
+        assert!(!query.check(&c, true));
+        assert!(query.check(&all, true));
     }
 
     /// Ensure that quoted keywords are treated as strings. In this case, rather
@@ -405,12 +407,12 @@ mod tests {
         let valid_2 = simple_process("a or b");
         let valid_3 = simple_process("a \"or\" b \"or\" c");
 
-        assert!(!query.check(&a));
-        assert!(!query.check(&b));
-        assert!(!query.check(&or));
-        assert!(query.check(&valid));
-        assert!(query.check(&valid_2));
-        assert!(query.check(&valid_3));
+        assert!(!query.check(&a, true));
+        assert!(!query.check(&b, true));
+        assert!(!query.check(&or, true));
+        assert!(query.check(&valid, true));
+        assert!(query.check(&valid_2, true));
+        assert!(query.check(&valid_3, true));
     }
 
     /// Ensure that multi-word quoted keywords are treated as strings. In this
@@ -427,12 +429,12 @@ mod tests {
         let valid_2 = simple_process("a or b \"or\" c");
         let invalid_no_regex = simple_process("a \"or\" b"); // Invalid now as the query is one big string!
 
-        assert!(!query.check(&a));
-        assert!(!query.check(&b));
-        assert!(!query.check(&or));
-        assert!(query.check(&valid));
-        assert!(query.check(&valid_2));
-        assert!(!query.check(&invalid_no_regex));
+        assert!(!query.check(&a, true));
+        assert!(!query.check(&b, true));
+        assert!(!query.check(&or, true));
+        assert!(query.check(&valid, true));
+        assert!(query.check(&valid_2, true));
+        assert!(!query.check(&invalid_no_regex, true));
     }
 
     #[test]
@@ -448,9 +450,9 @@ mod tests {
         let mut exact = simple_process("a");
         exact.cpu_usage_percent = 50.0;
 
-        assert!(query.check(&over));
-        assert!(!query.check(&under));
-        assert!(!query.check(&exact));
+        assert!(query.check(&over, true));
+        assert!(!query.check(&under, true));
+        assert!(!query.check(&exact, true));
     }
 
     #[test]
@@ -466,9 +468,9 @@ mod tests {
         let mut exact = simple_process("a");
         exact.mem_usage = 1024 * 1024 * 1024;
 
-        assert!(query.check(&over));
-        assert!(!query.check(&under));
-        assert!(!query.check(&exact));
+        assert!(query.check(&over, true));
+        assert!(!query.check(&under, true));
+        assert!(!query.check(&exact, true));
     }
 
     /// This test sees if parentheses work.
@@ -481,10 +483,10 @@ mod tests {
         let c = simple_process("c");
         let d = simple_process("d");
 
-        assert!(query.check(&a));
-        assert!(!query.check(&b));
-        assert!(!query.check(&c));
-        assert!(!query.check(&d));
+        assert!(query.check(&a, true));
+        assert!(!query.check(&b, true));
+        assert!(!query.check(&c, true));
+        assert!(!query.check(&d, true));
     }
 
     /// This test sees if parentheses and mixed query types work.
@@ -510,13 +512,13 @@ mod tests {
         let mut d = simple_process("d");
         d.cpu_usage_percent = 6.0;
 
-        assert!(query.check(&a_valid_1));
-        assert!(query.check(&a_valid_2));
-        assert!(query.check(&c));
+        assert!(query.check(&a_valid_1, true));
+        assert!(query.check(&a_valid_2, true));
+        assert!(query.check(&c, true));
 
-        assert!(!query.check(&a_invalid));
-        assert!(!query.check(&b));
-        assert!(!query.check(&d));
+        assert!(!query.check(&a_invalid, true));
+        assert!(!query.check(&b, true));
+        assert!(!query.check(&d, true));
     }
 
     /// This test adds a further layer of nesting to consider.
@@ -543,13 +545,13 @@ mod tests {
         let mut d = simple_process("d");
         d.cpu_usage_percent = 6.0;
 
-        assert!(query.check(&a_valid_1));
-        assert!(query.check(&a_valid_2));
-        assert!(query.check(&c));
-        assert!(query.check(&d));
+        assert!(query.check(&a_valid_1, true));
+        assert!(query.check(&a_valid_2, true));
+        assert!(query.check(&c, true));
+        assert!(query.check(&d, true));
 
-        assert!(!query.check(&a_invalid));
-        assert!(!query.check(&b));
+        assert!(!query.check(&a_invalid, true));
+        assert!(!query.check(&b, true));
     }
 
     #[test]
@@ -560,9 +562,9 @@ mod tests {
         let b = simple_process("b");
         let c = simple_process("c");
 
-        assert!(!query.check(&a));
-        assert!(!query.check(&b));
-        assert!(query.check(&c));
+        assert!(!query.check(&a, true));
+        assert!(!query.check(&b, true));
+        assert!(query.check(&c, true));
     }
 
     #[test]
@@ -573,9 +575,9 @@ mod tests {
         let b = simple_process("b");
         let c = simple_process("c");
 
-        assert!(query.check(&a));
-        assert!(!query.check(&b));
-        assert!(!query.check(&c));
+        assert!(query.check(&a, true));
+        assert!(!query.check(&b, true));
+        assert!(!query.check(&c, true));
     }
 
     /// Test if a complicated query even parses.
@@ -603,8 +605,8 @@ mod tests {
 
         let process = simple_process("test");
 
-        assert!(a.check(&process));
-        assert!(b.check(&process));
+        assert!(a.check(&process, true));
+        assert!(b.check(&process, true));
     }
 
     /// Test unfinished quotes error.
@@ -682,8 +684,8 @@ mod tests {
         let mut process_b = simple_process("test");
         process_b.command = "no".into();
 
-        assert!(query.check(&process_a));
-        assert!(!query.check(&process_b));
+        assert!(query.check(&process_a, true));
+        assert!(!query.check(&process_b, true));
     }
 
     #[test]
@@ -693,8 +695,8 @@ mod tests {
         let process_a = simple_process("施氏食獅史");
         let process_b = simple_process("沒有");
 
-        assert!(query.check(&process_a));
-        assert!(!query.check(&process_b));
+        assert!(query.check(&process_a, true));
+        assert!(!query.check(&process_b, true));
     }
 
     #[test]
@@ -704,8 +706,8 @@ mod tests {
         let process_a = simple_process("परीक्षा");
         let process_b = simple_process("उपलब्ध नहीं है");
 
-        assert!(query.check(&process_a));
-        assert!(!query.check(&process_b));
+        assert!(query.check(&process_a, true));
+        assert!(!query.check(&process_b, true));
     }
 
     #[test]
@@ -716,9 +718,9 @@ mod tests {
         let process_b = simple_process("❤️🇨🇦❤️");
         let process_c = simple_process("❤️");
 
-        assert!(query.check(&process_a));
-        assert!(query.check(&process_b));
-        assert!(!query.check(&process_c));
+        assert!(query.check(&process_a, true));
+        assert!(query.check(&process_b, true));
+        assert!(!query.check(&process_c, true));
     }
 
     #[test]
@@ -729,9 +731,9 @@ mod tests {
         let process_b = simple_process("施氏食狮史");
         let process_c = simple_process("沒有");
 
-        assert!(query.check(&process_a));
-        assert!(query.check(&process_b));
-        assert!(!query.check(&process_c));
+        assert!(query.check(&process_a, true));
+        assert!(query.check(&process_b, true));
+        assert!(!query.check(&process_c, true));
     }
 
     #[test]
@@ -749,11 +751,11 @@ mod tests {
         let process_d = simple_process("沒有");
         let process_e = simple_process("nope");
 
-        assert!(query.check(&process_a));
-        assert!(query.check(&process_b));
-        assert!(query.check(&process_c));
-        assert!(!query.check(&process_d));
-        assert!(!query.check(&process_e));
+        assert!(query.check(&process_a, true));
+        assert!(query.check(&process_b, true));
+        assert!(query.check(&process_c, true));
+        assert!(!query.check(&process_d, true));
+        assert!(!query.check(&process_e, true));
     }
 
     #[test]
@@ -771,8 +773,8 @@ mod tests {
         let process_a = simple_process("abc");
         let process_b = simple_process("test");
 
-        assert!(query.check(&process_a));
-        assert!(!query.check(&process_b));
+        assert!(query.check(&process_a, true));
+        assert!(!query.check(&process_b, true));
     }
 
     #[test]
@@ -792,10 +794,10 @@ mod tests {
         let process_c = simple_process("ytoz");
         let process_d = simple_process("atozoops");
 
-        assert!(query.check(&process_a));
-        assert!(!query.check(&process_b));
-        assert!(!query.check(&process_c));
-        assert!(!query.check(&process_d));
+        assert!(query.check(&process_a, true));
+        assert!(!query.check(&process_b, true));
+        assert!(!query.check(&process_c, true));
+        assert!(!query.check(&process_d, true));
     }
 
     #[test]
@@ -814,9 +816,9 @@ mod tests {
         let process_b = simple_process("testa");
         let process_c = simple_process("atest");
 
-        assert!(query.check(&process_a));
-        assert!(!query.check(&process_b));
-        assert!(!query.check(&process_c));
+        assert!(query.check(&process_a, true));
+        assert!(!query.check(&process_b, true));
+        assert!(!query.check(&process_c, true));
     }
 
     #[test]
@@ -835,17 +837,17 @@ mod tests {
         let process_b = simple_process("tEsT a");
         let process_c = simple_process("a tEsT");
 
-        assert!(query.check(&process_a));
-        assert!(query.check(&process_b));
-        assert!(query.check(&process_c));
+        assert!(query.check(&process_a, true));
+        assert!(query.check(&process_b, true));
+        assert!(query.check(&process_c, true));
 
         let process_d = simple_process("test");
         let process_e = simple_process("test a");
         let process_f = simple_process("a test");
 
-        assert!(!query.check(&process_d));
-        assert!(!query.check(&process_e));
-        assert!(!query.check(&process_f));
+        assert!(!query.check(&process_d, true));
+        assert!(!query.check(&process_e, true));
+        assert!(!query.check(&process_f, true));
     }
 
     #[cfg(feature = "gpu")]
@@ -860,18 +862,18 @@ mod tests {
         process_a.gpu_mem_percent = 50.0;
         process_a.gpu_util = 50;
 
-        assert!(mem.check(&process_a));
-        assert!(mem_percent.check(&process_a));
-        assert!(use_percent.check(&process_a));
+        assert!(mem.check(&process_a, true));
+        assert!(mem_percent.check(&process_a, true));
+        assert!(use_percent.check(&process_a, true));
 
         let mut process_b = simple_process("test");
         process_b.gpu_mem = 0;
         process_b.gpu_mem_percent = 10.0;
         process_b.gpu_util = 10;
 
-        assert!(!mem.check(&process_b));
-        assert!(!mem_percent.check(&process_b));
-        assert!(!use_percent.check(&process_b));
+        assert!(!mem.check(&process_b, true));
+        assert!(!mem_percent.check(&process_b, true));
+        assert!(!use_percent.check(&process_b, true));
     }
 
     /// Test GPU queries that involve invalid string comparisons.
@@ -894,7 +896,7 @@ mod tests {
     //     let mut process_a = simple_process("test");
     //     process_a.mem_usage = 100;
 
-    //     assert!(mem.check(&process_a));
+    //     assert!(mem.check(&process_a, true));
     // }
 
     /// Basic numerical non-equality operator test.
@@ -908,8 +910,8 @@ mod tests {
         let mut other = simple_process("a");
         other.cpu_usage_percent = 40.0;
 
-        assert!(!query.check(&equal));
-        assert!(query.check(&other));
+        assert!(!query.check(&equal, true));
+        assert!(query.check(&other, true));
     }
 
     /// `!=` should tokenize the same whether written as `foo!=bar` or
@@ -922,8 +924,8 @@ mod tests {
         let mut proc = simple_process("a");
         proc.cpu_usage_percent = 40.0;
 
-        assert!(spaced.check(&proc));
-        assert!(joined.check(&proc));
+        assert!(spaced.check(&proc, true));
+        assert!(joined.check(&proc, true));
     }
 
     /// Test the non-equality operator with time.
@@ -937,8 +939,8 @@ mod tests {
         let mut other = simple_process("a");
         other.time = Duration::from_secs(60);
 
-        assert!(!query.check(&equal));
-        assert!(query.check(&other));
+        assert!(!query.check(&equal, true));
+        assert!(query.check(&other, true));
     }
 
     /// Test state queries with the non-equality operator. This also tests that string comparisons.
@@ -952,8 +954,8 @@ mod tests {
         let mut running = simple_process("a");
         running.process_state.0 = "running";
 
-        assert!(!query.check(&sleeping));
-        assert!(query.check(&running));
+        assert!(!query.check(&sleeping, true));
+        assert!(query.check(&running, true));
     }
 
     /// Test byte unit searches work with the non-equality operator.
@@ -967,8 +969,8 @@ mod tests {
         let mut other = simple_process("a");
         other.mem_usage = 0;
 
-        assert!(!query.check(&equal));
-        assert!(query.check(&other));
+        assert!(!query.check(&equal, true));
+        assert!(query.check(&other, true));
     }
 
     /// `!(...)` negates a whole group.
@@ -984,9 +986,9 @@ mod tests {
         let mut low_cpu_no_match = simple_process("b");
         low_cpu_no_match.cpu_usage_percent = 1.0;
 
-        assert!(!query.check(&high_cpu));
-        assert!(!query.check(&name_match));
-        assert!(query.check(&low_cpu_no_match));
+        assert!(!query.check(&high_cpu, true));
+        assert!(!query.check(&name_match, true));
+        assert!(query.check(&low_cpu_no_match, true));
     }
 
     /// `!name` negates a bare-name match.
@@ -997,8 +999,8 @@ mod tests {
         let firefox = simple_process("firefox");
         let other = simple_process("btm");
 
-        assert!(!query.check(&firefox));
-        assert!(query.check(&other));
+        assert!(!query.check(&firefox, true));
+        assert!(query.check(&other, true));
     }
 
     /// `!"..."` negates a quoted-name match.
@@ -1009,8 +1011,8 @@ mod tests {
         let exact = simple_process("a or b");
         let other = simple_process("c");
 
-        assert!(!query.check(&exact));
-        assert!(query.check(&other));
+        assert!(!query.check(&exact, true));
+        assert!(query.check(&other, true));
     }
 
     /// `!!x` is double negation, which should behave like `x`.
@@ -1021,8 +1023,8 @@ mod tests {
         let firefox = simple_process("firefox");
         let other = simple_process("btm");
 
-        assert!(query.check(&firefox));
-        assert!(!query.check(&other));
+        assert!(query.check(&firefox, true));
+        assert!(!query.check(&other, true));
     }
 
     /// `!!(cpu > 5)` is double negation, which should behave like `cpu > 5`.
@@ -1035,8 +1037,8 @@ mod tests {
         let mut small = simple_process("small");
         small.cpu_usage_percent = 1.0;
 
-        assert!(query.check(&big));
-        assert!(!query.check(&small));
+        assert!(query.check(&big, true));
+        assert!(!query.check(&small, true));
     }
 
     /// `!` composes with `and`/`or`.
@@ -1053,9 +1055,9 @@ mod tests {
         let mut other_low = simple_process("btm");
         other_low.cpu_usage_percent = 1.0;
 
-        assert!(!query.check(&firefox));
-        assert!(query.check(&other_high));
-        assert!(!query.check(&other_low));
+        assert!(!query.check(&firefox, true));
+        assert!(query.check(&other_high, true));
+        assert!(!query.check(&other_low, true));
     }
 
     /// A bare `!` with nothing parseable after it must be rejected so that it
@@ -1081,8 +1083,8 @@ mod tests {
         let mut other = simple_process("a");
         other.user = Some("root".into());
 
-        assert!(query.check(&with_bang));
-        assert!(!query.check(&other));
+        assert!(query.check(&with_bang, true));
+        assert!(!query.check(&other, true));
     }
 
     /// A quoted `"!"` as the RHS of a prefixed string query with "!=" should not match the
@@ -1097,8 +1099,8 @@ mod tests {
         let mut other = simple_process("a");
         other.user = Some("root".into());
 
-        assert!(!query.check(&with_bang));
-        assert!(query.check(&other));
+        assert!(!query.check(&with_bang, true));
+        assert!(query.check(&other, true));
     }
 
     /// A quoted `"!"` should remain a valid literal-name match.
@@ -1109,8 +1111,8 @@ mod tests {
         let with_bang = simple_process("foo!");
         let without = simple_process("foo");
 
-        assert!(query.check(&with_bang));
-        assert!(!query.check(&without));
+        assert!(query.check(&with_bang, true));
+        assert!(!query.check(&without, true));
     }
 
     /// Quoted angle brackets should be treated as literal characters in name matches.
@@ -1121,8 +1123,8 @@ mod tests {
         let matching = simple_process("Thread<15>");
         let non_matching = simple_process("Thread");
 
-        assert!(query.check(&matching));
-        assert!(!query.check(&non_matching));
+        assert!(query.check(&matching, true));
+        assert!(!query.check(&non_matching, true));
     }
 
     /// A quoted `=` should be treated as a literal character in name matches.
@@ -1133,8 +1135,8 @@ mod tests {
         let matching = simple_process("a=b");
         let non_matching = simple_process("ab");
 
-        assert!(query.check(&matching));
-        assert!(!query.check(&non_matching));
+        assert!(query.check(&matching, true));
+        assert!(!query.check(&non_matching, true));
     }
 
     /// A quoted `!=` should be treated as a literal character sequence in name matches.
@@ -1145,8 +1147,8 @@ mod tests {
         let matching = simple_process("a!=b");
         let non_matching = simple_process("ab");
 
-        assert!(query.check(&matching));
-        assert!(!query.check(&non_matching));
+        assert!(query.check(&matching, true));
+        assert!(!query.check(&non_matching, true));
     }
 
     /// Quoted parentheses should be treated as literal characters in name matches.
@@ -1157,8 +1159,8 @@ mod tests {
         let matching = simple_process("a(b)");
         let non_matching = simple_process("ab");
 
-        assert!(query.check(&matching));
-        assert!(!query.check(&non_matching));
+        assert!(query.check(&matching, true));
+        assert!(!query.check(&non_matching, true));
     }
 
     /// Trailing operators with no RHS must error.
