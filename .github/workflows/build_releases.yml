@@ -268,7 +268,7 @@ jobs:
 
       - name: Sign Windows artifacts
         if: startsWith(matrix.info.os, 'windows')
-        uses: signpath/github-action-submit-signing-request@b9d91eadd323de506c0c81cf0c7fe7438f3360fd # v2.2
+        uses: signpath/github-action-submit-signing-request@b90b5f3ccb0d83047debce8a58ef2d7b0c2ad6c7
         with:
           api-token: "${{ secrets.SIGNPATH_API_TOKEN }}"
           organization-id: "06b1a1ff-74e1-4d9d-93b1-fa8180c67727"
