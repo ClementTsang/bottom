@@ -1,21 +1,33 @@
 use std::{borrow::Cow, cmp::Ordering, num::NonZeroU16, time::Instant};
 
 use concat_string::concat_string;
-use ratatui::widgets::Row;
+use ratatui::{style::Style, widgets::Row};
 
 use crate::{
     app::AppConfigFields,
     canvas::{
         Painter,
         components::data_table::{
-            Column, ColumnHeader, DataTable, DataTableColumn, DataTableProps, DataTableStyling,
-            DataToCell,
+            ColumnHeader, DataTableColumn, DataTableProps, DataTableStyling, DataToCell,
+            SortColumn, SortDataTable, SortDataTableProps, SortMode, SortOrder, SortsRow,
         },
     },
     collection::cpu::{CpuData, CpuDataType},
     components::time_series::{PercentTimeGraph, TimeseriesConfig},
     options::config::{cpu::CpuDefault, style::Styles},
+    utils::general::sort_partial_fn,
 };
+
+/// Returns the style of a CPU entry (not 'all'). This is shared between the legend and
+/// the graph so that an entry's colour always matches across both.
+///
+/// The "all" entry is handled elsewhere.
+pub fn cpu_style(styles: &Styles, data_type: CpuDataType) -> Style {
+    match data_type {
+        CpuDataType::Avg => styles.avg_cpu_colour,
+        CpuDataType::Cpu(index) => styles.cpu_colour_styles[index % styles.cpu_colour_styles.len()],
+    }
+}
 
 pub enum CpuWidgetColumn {
     Cpu,
@@ -41,6 +53,32 @@ impl CpuWidgetTableData {
         CpuWidgetTableData::Entry {
             data_type: data.data_type,
             usage: data.usage,
+        }
+    }
+
+    /// Returns the [`CpuDataType`] of this entry, or [`None`] if this is the
+    /// "All" entry.
+    pub fn data_type(&self) -> Option<CpuDataType> {
+        match self {
+            CpuWidgetTableData::All => None,
+            CpuWidgetTableData::Entry { data_type, .. } => Some(*data_type),
+        }
+    }
+
+    fn cpu_index(&self) -> Option<usize> {
+        match self {
+            CpuWidgetTableData::Entry {
+                data_type: CpuDataType::Cpu(index),
+                ..
+            } => Some(*index),
+            _ => None,
+        }
+    }
+
+    fn usage(&self) -> Option<f32> {
+        match self {
+            CpuWidgetTableData::All => None,
+            CpuWidgetTableData::Entry { usage, .. } => Some(*usage),
         }
     }
 }
@@ -155,15 +193,7 @@ impl DataToCell<CpuWidgetColumn> for CpuWidgetTableData {
     fn style_row<'a>(&self, row: Row<'a>, painter: &Painter) -> Row<'a> {
         let style = match self {
             CpuWidgetTableData::All => painter.styles.all_cpu_colour,
-            CpuWidgetTableData::Entry {
-                data_type,
-                usage: _,
-            } => match data_type {
-                CpuDataType::Avg => painter.styles.avg_cpu_colour,
-                CpuDataType::Cpu(index) => {
-                    painter.styles.cpu_colour_styles[index % painter.styles.cpu_colour_styles.len()]
-                }
-            },
+            CpuWidgetTableData::Entry { data_type, .. } => cpu_style(&painter.styles, *data_type),
         };
 
         row.style(style)
@@ -179,10 +209,25 @@ impl DataToCell<CpuWidgetColumn> for CpuWidgetTableData {
     }
 }
 
+impl SortsRow for CpuWidgetColumn {
+    type DataType = CpuWidgetTableData;
+
+    fn sort_data(&self, data: &mut [Self::DataType], descending: bool, _mode: SortMode) {
+        match self {
+            CpuWidgetColumn::Cpu => {
+                data.sort_by(|a, b| sort_partial_fn(descending)(a.cpu_index(), b.cpu_index()))
+            }
+            CpuWidgetColumn::Use { .. } => {
+                data.sort_by(|a, b| sort_partial_fn(descending)(a.usage(), b.usage()))
+            }
+        }
+    }
+}
+
 pub struct CpuWidgetState {
     pub graph: PercentTimeGraph,
     pub is_legend_hidden: bool,
-    pub table: DataTable<CpuWidgetTableData, CpuWidgetColumn>,
+    pub table: SortDataTable<CpuWidgetTableData, CpuWidgetColumn>,
     pub force_update_data: bool,
 }
 
@@ -198,27 +243,33 @@ impl CpuWidgetState {
             default_time_value: config.default_time_value,
         };
         let columns = [
-            Column::soft(CpuWidgetColumn::Cpu, Some(0.5)),
-            Column::soft(
+            SortColumn::soft(CpuWidgetColumn::Cpu, Some(0.5)),
+            SortColumn::soft(
                 CpuWidgetColumn::Use {
                     show_decimal: config.show_cpu_decimal,
                 },
                 Some(0.5),
-            ),
+            )
+            .default_descending(),
         ];
 
-        let props = DataTableProps {
-            title: None,
-            table_gap: config.table_gap,
-            left_to_right: false,
-            is_basic: false,
-            show_table_scroll_position: false, // TODO: Should this be possible?
-            show_table_scroll_bar: config.show_table_scroll_bar,
-            show_current_entry_when_unfocused: true,
+        let props = SortDataTableProps {
+            inner: DataTableProps {
+                title: None,
+                table_gap: config.table_gap,
+                left_to_right: false,
+                is_basic: false,
+                show_table_scroll_position: false, // TODO: Should this be possible?
+                show_table_scroll_bar: config.show_table_scroll_bar,
+                show_current_entry_when_unfocused: true,
+            },
+            sort_index: 0,
+            order: SortOrder::Ascending,
+            sort_mode: SortMode::Lexical,
         };
 
         let styling = DataTableStyling::from_palette(colours);
-        let mut table = DataTable::new(columns, props, styling);
+        let mut table = SortDataTable::new_sortable(columns, props, styling);
         match default_selection {
             CpuDefault::All => {}
             CpuDefault::Average if !config.show_average_cpu => {}
@@ -241,19 +292,132 @@ impl CpuWidgetState {
         self.force_update_data = true;
     }
 
+    /// Set which column to sort by.
+    pub fn set_index(&mut self, index: usize) {
+        self.table.set_sort_index(index);
+        self.force_data_update();
+    }
+
+    /// Updates the legend data, sorting it based on the current sort column.
+    ///
+    /// The "All" and average entries are always pinned to the top, and the
+    /// currently selected entry is kept selected even if its position changes
+    /// after sorting.
     pub fn set_legend_data(&mut self, data: &[CpuData]) {
-        self.table.set_data(
-            std::iter::once(CpuWidgetTableData::All)
-                .chain(data.iter().map(CpuWidgetTableData::from_cpu_data))
-                .collect(),
-        );
+        let selected = self.table.current_item().map(CpuWidgetTableData::data_type);
+
+        let mut legend_data: Vec<CpuWidgetTableData> = std::iter::once(CpuWidgetTableData::All)
+            .chain(data.iter().map(CpuWidgetTableData::from_cpu_data))
+            .collect();
+
+        if let Some(column) = self.table.columns.get(self.table.sort_index()) {
+            let num_pinned = legend_data
+                .iter()
+                .take_while(|entry| entry.cpu_index().is_none())
+                .count();
+
+            column.sort_by(
+                &mut legend_data[num_pinned..],
+                self.table.order(),
+                self.table.sort_mode(),
+            );
+        }
+
+        let new_position = selected.and_then(|selected| {
+            legend_data
+                .iter()
+                .position(|entry| entry.data_type() == selected)
+        });
+
+        self.table.set_data(legend_data);
+        if let Some(new_position) = new_position {
+            self.table.set_position(new_position);
+        }
+
         self.force_update_data = false;
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::cpu_usage_text;
+    use super::*;
+
+    fn cpu_data(data_type: CpuDataType, usage: f32) -> CpuData {
+        CpuData { data_type, usage }
+    }
+
+    fn test_state() -> CpuWidgetState {
+        CpuWidgetState::new(
+            &AppConfigFields::default(),
+            CpuDefault::All,
+            None,
+            &Styles::default(),
+        )
+    }
+
+    /// Returns the order of the per-core entries, checking that the "All" and
+    /// average entries are pinned to the top.
+    fn core_order(state: &CpuWidgetState) -> Vec<usize> {
+        let data = state.table.data();
+        assert_eq!(data[0].data_type(), None);
+        assert_eq!(data[1].data_type(), Some(CpuDataType::Avg));
+
+        data[2..].iter().filter_map(|e| e.cpu_index()).collect()
+    }
+
+    fn selected(state: &CpuWidgetState) -> Option<CpuDataType> {
+        state.table.current_item().and_then(|e| e.data_type())
+    }
+
+    fn sample_data() -> Vec<CpuData> {
+        vec![
+            cpu_data(CpuDataType::Avg, 50.0),
+            cpu_data(CpuDataType::Cpu(0), 10.0),
+            cpu_data(CpuDataType::Cpu(1), 90.0),
+            cpu_data(CpuDataType::Cpu(2), 40.0),
+        ]
+    }
+
+    #[test]
+    fn cpu_legend_sorting() {
+        // Each case is the sort index pressed, and the expected core order.
+        let cases: [(&[usize], [usize; 3]); 4] = [
+            (&[], [0, 1, 2]),
+            (&[0], [2, 1, 0]),
+            (&[1], [1, 2, 0]),
+            (&[1, 1], [0, 2, 1]),
+        ];
+
+        for (presses, expected) in cases {
+            let mut state = test_state();
+            for &index in presses {
+                state.set_index(index);
+            }
+            state.set_legend_data(&sample_data());
+
+            assert_eq!(core_order(&state), expected, "presses: {presses:?}");
+        }
+    }
+
+    #[test]
+    fn cpu_legend_selection_follows_entry_after_sort() {
+        let mut state = test_state();
+        state.set_legend_data(&sample_data());
+
+        state.table.set_position(2);
+        assert_eq!(selected(&state), Some(CpuDataType::Cpu(0)));
+
+        state.set_index(1);
+        state.set_legend_data(&sample_data());
+        assert_eq!(state.table.current_index(), 4);
+        assert_eq!(selected(&state), Some(CpuDataType::Cpu(0)));
+
+        let mut updated = sample_data();
+        updated[1].usage = 99.0;
+        state.set_legend_data(&updated);
+        assert_eq!(state.table.current_index(), 2);
+        assert_eq!(selected(&state), Some(CpuDataType::Cpu(0)));
+    }
 
     #[test]
     fn cpu_usage_text_keeps_percent_if_fits() {

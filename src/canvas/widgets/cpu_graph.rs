@@ -13,14 +13,10 @@ use crate::{
         },
         drawing_utils::should_hide_x_label,
     },
-    collection::cpu::CpuData,
     components::time_series::GraphDrawCtx,
     options::config::cpu::CpuLegendPosition,
-    widgets::CpuWidgetState,
+    widgets::{CpuWidgetState, CpuWidgetTableData, cpu_style},
 };
-
-const AVG_POSITION: usize = 1;
-const ALL_POSITION: usize = 0;
 
 impl Painter {
     pub fn draw_cpu(&self, f: &mut Frame<'_>, app_state: &mut App, draw_loc: Rect, widget_id: u64) {
@@ -122,55 +118,29 @@ impl Painter {
     }
 
     fn generate_points<'a>(
-        &self, cpu_widget_state: &'a CpuWidgetState, data: &'a InnerData, show_avg_cpu: bool,
+        &self, cpu_widget_state: &'a CpuWidgetState, data: &'a InnerData,
     ) -> Vec<GraphData<'a>> {
-        let show_avg_offset = if show_avg_cpu { AVG_POSITION } else { 0 };
-        let current_scroll_position = cpu_widget_state.table.state.current_index;
-        let cpu_entries = &data.cpu_harvest;
-        let cpu_points = &data.time_series_data.cpu;
         let time = &data.time_series_data.time;
 
-        if current_scroll_position == ALL_POSITION {
-            // This case ensures the other cases cannot have the position be
-            // equal to 0.
+        // The legend may be sorted, so match on the selected entry's type rather
+        // than relying on its position in the legend.
+        let selected = cpu_widget_state
+            .table
+            .current_item()
+            .and_then(CpuWidgetTableData::data_type);
 
-            cpu_points
-                .iter()
-                .enumerate()
-                .map(|(itx, values)| {
-                    let style = if show_avg_cpu && itx == 0 {
-                        self.styles.avg_cpu_colour
-                    } else {
-                        self.styles.cpu_colour_styles
-                            [(itx - show_avg_offset) % self.styles.cpu_colour_styles.len()]
-                    };
-
-                    GraphData::default().style(style).time(time).values(values)
-                })
-                .rev()
-                .collect()
-        } else if let Some(CpuData { .. }) = cpu_entries.get(current_scroll_position - 1) {
-            // We generally subtract one from current scroll position because of
-            // the all entry. TODO: Do this a bit better (e.g. we
-            // can just do if let Some(_) = cpu_points.get())
-
-            let style = if show_avg_cpu && current_scroll_position == AVG_POSITION {
-                self.styles.avg_cpu_colour
-            } else {
-                let offset_position = current_scroll_position - 1;
-                self.styles.cpu_colour_styles
-                    [(offset_position - show_avg_offset) % self.styles.cpu_colour_styles.len()]
-            };
-
-            vec![
+        data.cpu_harvest
+            .iter()
+            .zip(&data.time_series_data.cpu)
+            .filter(|(cpu, _)| selected.is_none_or(|selected| cpu.data_type == selected))
+            .map(|(cpu, values)| {
                 GraphData::default()
-                    .style(style)
+                    .style(cpu_style(&self.styles, cpu.data_type))
                     .time(time)
-                    .values(&cpu_points[current_scroll_position - 1]),
-            ]
-        } else {
-            vec![]
-        }
+                    .values(values)
+            })
+            .rev()
+            .collect()
     }
 
     fn draw_cpu_graph(
@@ -187,11 +157,7 @@ impl Painter {
                 draw_loc,
             );
 
-            let graph_data = self.generate_points(
-                cpu_widget_state,
-                data,
-                app_state.app_config_fields.show_average_cpu,
-            );
+            let graph_data = self.generate_points(cpu_widget_state, data);
 
             // TODO: Maybe hide load avg if too long? Or maybe the CPU part.
             let title = {

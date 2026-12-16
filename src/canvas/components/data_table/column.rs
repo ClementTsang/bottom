@@ -67,9 +67,18 @@ pub trait DataTableColumn<H: ColumnHeader> {
     /// The actually displayed "header".
     fn header(&self) -> Cow<'static, str>;
 
-    /// The header length, along with any required additional lengths for things
-    /// like arrows. Defaults to getting the length of
-    /// [`DataTableColumn::header`].
+    /// The length of just the header's text, without any additional lengths
+    /// for things like arrows. Unlike [`DataTableColumn::header_len`], this
+    /// should **not** be overridden.
+    ///
+    /// This is effectively equivalent to `self.header().len()`.
+    #[inline]
+    fn header_text_len(&self) -> usize {
+        self.header().len()
+    }
+
+    /// The header length, _along with any required additional lengths for things
+    /// like arrows._ Defaults to the length of [`DataTableColumn::header`].
     fn header_len(&self) -> usize {
         self.header().len()
     }
@@ -197,7 +206,7 @@ where
                     desired,
                     max_percentage,
                 } => {
-                    let min_width = column.header_len() as u16;
+                    let min_width = column.header_text_len() as u16;
                     if min_width > total_width_left {
                         break;
                     }

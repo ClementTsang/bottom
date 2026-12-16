@@ -162,7 +162,7 @@ impl SortType for Sortable {
                 .filter(|(_, c)| !c.is_hidden())
                 .zip(widths)
                 .map(|((index, c), &width)| {
-                    if index == self.sort_index {
+                    if index == self.sort_index && usize::from(width.get()) >= c.header_len() {
                         let arrow = match self.order {
                             SortOrder::Ascending => UP_ARROW,
                             SortOrder::Descending => DOWN_ARROW,
@@ -239,6 +239,7 @@ where
         self.column.header()
     }
 
+    /// Returns the header length + 1 for the arrow.
     fn header_len(&self) -> usize {
         self.header().len() + 1
     }
