@@ -16,9 +16,7 @@ The CPU widget is composed of two parts: the graph and the legend:
 Users can scroll through the legend using either the keyboard or mouse to select which entry to display on the graph. The "All" option shows every entry
 at the same time, though this may get a bit hard to follow if you have a large number of cores/threads.
 
-The legend can also be sorted by CPU or by
-usage, though the "All" and "Avg" entries
-will always be pinned to the top.
+The legend can also be sorted by CPU or by usage, though the "All" and "Avg" entries will always be pinned to the top.
 
 One can also adjust the displayed time range through either the keyboard or mouse, with a range of 30s to 600s.
 
