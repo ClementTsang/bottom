@@ -162,6 +162,7 @@ impl SortType for Sortable {
                 .filter(|(_, c)| !c.is_hidden())
                 .zip(widths)
                 .map(|((index, c), &width)| {
+                    // Makes it so the arrow gets hidden if there isn't enough room.
                     if index == self.sort_index && usize::from(width.get()) >= c.header_len() {
                         let arrow = match self.order {
                             SortOrder::Ascending => UP_ARROW,
