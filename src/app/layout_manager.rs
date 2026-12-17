@@ -1052,3 +1052,7 @@ pub struct UsedWidgets {
     pub use_disk_io_graph: bool,
     pub use_battery: bool,
 }
+
+/// A tracker to figure out what functionality is actually being used within the application.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct UsedFunctionality {}
