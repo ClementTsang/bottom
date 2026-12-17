@@ -153,6 +153,12 @@ impl<DataType: DataToCell<H>, H: ColumnHeader, S: SortType, C: DataTableColumn<H
     pub fn ratatui_selected(&self) -> Option<usize> {
         self.state.table_state.selected()
     }
+
+    /// Returns the current data. Only used in tests.
+    #[cfg(test)]
+    pub fn data(&self) -> &[DataType] {
+        &self.data
+    }
 }
 
 #[cfg(test)]

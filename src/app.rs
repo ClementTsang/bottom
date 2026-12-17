@@ -1174,6 +1174,13 @@ impl App {
                         .get_mut_widget_state(self.current_widget.widget_id)
                 {
                     proc_widget_state.select_column(ProcWidgetColumn::Cpu);
+                } else if let BottomWidgetType::CpuLegend = self.current_widget.widget_type
+                    && let Some(cpu) = self
+                        .states
+                        .cpu_state
+                        .get_mut_widget_state(self.current_widget.widget_id - 1)
+                {
+                    cpu.set_index(0);
                 }
             }
             'm' => {
@@ -1303,7 +1310,14 @@ impl App {
                 }
             }
             'u' => {
-                if let Some(disk) = self
+                if let BottomWidgetType::CpuLegend = self.current_widget.widget_type
+                    && let Some(cpu) = self
+                        .states
+                        .cpu_state
+                        .get_mut_widget_state(self.current_widget.widget_id - 1)
+                {
+                    cpu.set_index(1);
+                } else if let Some(disk) = self
                     .states
                     .disk_state
                     .get_mut_widget_state(self.current_widget.widget_id)
@@ -2444,6 +2458,16 @@ impl App {
                                             && disk.table.try_select_location(x, y).is_some()
                                         {
                                             disk.force_data_update();
+                                        }
+                                    }
+                                    BottomWidgetType::CpuLegend => {
+                                        if let Some(cpu) = self
+                                            .states
+                                            .cpu_state
+                                            .get_mut_widget_state(self.current_widget.widget_id - 1)
+                                            && cpu.table.try_select_location(x, y).is_some()
+                                        {
+                                            cpu.force_data_update();
                                         }
                                     }
                                     _ => (),

@@ -5,7 +5,7 @@ pub use self::sysinfo::*;
 
 pub type LoadAvgHarvest = [f32; 3];
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CpuDataType {
     Avg,
     Cpu(usize),

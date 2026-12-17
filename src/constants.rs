@@ -53,9 +53,11 @@ pub(crate) const GENERAL_HELP_TEXT: [&str; 24] = [
     "Mouse click             Selects the clicked widget, table entry, dialog option, or tab",
 ];
 
-const CPU_HELP_TEXT: [&str; 2] = [
+const CPU_HELP_TEXT: [&str; 4] = [
     "2 - CPU widget",
     "Mouse scroll            Scrolling over a CPU core/average shows only that entry on the chart",
+    "'c'                     Sort legend by CPU, press again to reverse",
+    "'u'                     Sort legend by usage, press again to reverse",
 ];
 
 const PROCESS_HELP_TEXT: [&str; 21] = [
