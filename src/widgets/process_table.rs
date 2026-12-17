@@ -184,6 +184,8 @@ fn make_column(column: ProcColumn) -> SortColumn<ProcColumn> {
         GpuUtilPercent => SortColumn::new(GpuUtilPercent).default_descending(),
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         Threads => SortColumn::new(Threads).default_descending(),
+        #[cfg(target_os = "linux")]
+        Container => SortColumn::soft(Container, Some(0.1)),
     }
 }
 
@@ -229,6 +231,8 @@ pub enum ProcWidgetColumn {
     GpuUtil,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     Threads,
+    #[cfg(target_os = "linux")]
+    Container,
 }
 
 // This is temporary. Switch back to `ProcColumn` later!
@@ -275,6 +279,8 @@ struct DistinctValues {
     gids: HashSet<Option<Gid>>,
     #[cfg(unix)]
     groups: HashSet<Option<Arc<str>>>,
+    #[cfg(target_os = "linux")]
+    container_types: HashSet<Option<Arc<str>>>,
 }
 
 impl DistinctValues {
@@ -294,6 +300,8 @@ impl DistinctValues {
             gids: seed(&first.gid),
             #[cfg(unix)]
             groups: seed(&first.group),
+            #[cfg(target_os = "linux")]
+            container_types: seed(&first.container_type),
         }
     }
 
@@ -305,6 +313,9 @@ impl DistinctValues {
             self.gids.insert(process.gid);
             self.groups.insert(process.group.clone());
         }
+        #[cfg(target_os = "linux")]
+        self.container_types
+            .insert(process.container_type.map(Arc::from));
     }
 
     /// Replaces any fields with multiple distinct values with their count.
@@ -322,6 +333,8 @@ impl DistinctValues {
             merge(&mut pwd.gid, self.gids);
             merge(&mut pwd.group, self.groups);
         }
+        #[cfg(target_os = "linux")]
+        merge(&mut pwd.container_type, self.container_types);
     }
 }
 
@@ -451,6 +464,8 @@ impl ProcWidgetState {
                             ProcWidgetColumn::GpuUtil => GpuUtilPercent,
                             #[cfg(any(target_os = "linux", target_os = "macos"))]
                             ProcWidgetColumn::Threads => Threads,
+                            #[cfg(target_os = "linux")]
+                            ProcWidgetColumn::Container => Container,
                         };
 
                         make_column(col)
@@ -513,6 +528,8 @@ impl ProcWidgetState {
                     GpuUtilPercent => ProcWidgetColumn::GpuUtil,
                     #[cfg(any(target_os = "linux", target_os = "macos"))]
                     Threads => ProcWidgetColumn::Threads,
+                    #[cfg(target_os = "linux")]
+                    Container => ProcWidgetColumn::Container,
                 }
             })
             .collect::<IndexSet<_>>();
@@ -1319,9 +1336,9 @@ mod test {
     use std::time::Duration;
 
     use super::*;
-    #[cfg(target_os = "linux")]
-    use crate::collection::processes::ProcessType;
     use crate::collection::processes::Uid;
+    #[cfg(target_os = "linux")]
+    use crate::collection::processes::{ProcessHarvest, ProcessType};
     use crate::widgets::MemUsage;
 
     #[test]
@@ -1358,6 +1375,8 @@ mod test {
             gpu_usage: 0,
             #[cfg(target_os = "linux")]
             process_type: crate::collection::processes::ProcessType::Regular,
+            #[cfg(target_os = "linux")]
+            container_type: None.into(),
             #[cfg(unix)]
             nice: 0,
             priority: -20,

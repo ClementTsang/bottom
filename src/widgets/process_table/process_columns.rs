@@ -50,6 +50,8 @@ pub enum ProcColumn {
     GpuUtilPercent,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     Threads,
+    #[cfg(target_os = "linux")]
+    Container,
 }
 
 impl ProcColumn {
@@ -85,6 +87,8 @@ impl ProcColumn {
             ProcColumn::GpuUtilPercent => &["GPU%"],
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             ProcColumn::Threads => &["Threads"],
+            #[cfg(target_os = "linux")]
+            ProcColumn::Container => &["Container", "Container Type"],
             #[cfg(unix)]
             ProcColumn::Nice => &["Nice"],
             ProcColumn::Priority => &["Priority"],
@@ -127,6 +131,8 @@ impl ColumnHeader for ProcColumn {
             ProcColumn::GpuUtilPercent => "GPU%",
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             ProcColumn::Threads => "Threads",
+            #[cfg(target_os = "linux")]
+            ProcColumn::Container => "Container",
         }
         .into()
     }
@@ -283,6 +289,10 @@ impl SortsRow for ProcColumn {
             ProcColumn::Threads => {
                 data.sort_by(|a, b| sort_partial_fn(descending)(&a.num_threads, &b.num_threads));
             }
+            #[cfg(target_os = "linux")]
+            ProcColumn::Container => {
+                sort_by_name(data, descending, mode, |pd| &pd.container_type);
+            }
         }
     }
 }
@@ -321,6 +331,8 @@ impl ProcColumn {
             "gpu%" => Some(ProcColumn::GpuUtilPercent),
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             "threads" => Some(ProcColumn::Threads),
+            #[cfg(target_os = "linux")]
+            "container" | "container type" => Some(ProcColumn::Container),
             _ => None,
         }
     }
@@ -367,6 +379,8 @@ impl From<&ProcColumn> for ProcWidgetColumn {
             ProcColumn::GpuUtilPercent => ProcWidgetColumn::GpuUtil,
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             ProcColumn::Threads => ProcWidgetColumn::Threads,
+            #[cfg(target_os = "linux")]
+            ProcColumn::Container => ProcWidgetColumn::Container,
         }
     }
 }

@@ -144,6 +144,7 @@ fn read_proc(
         io,
         cmdline,
         swap_bytes,
+        container_type,
     } = process;
 
     let ReadProcArgs {
@@ -296,6 +297,7 @@ fn read_proc(
             #[cfg(feature = "gpu")]
             gpu_util: 0,
             process_type,
+            container_type,
             #[cfg(unix)]
             nice: stat.nice,
             priority: stat.priority,

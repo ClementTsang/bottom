@@ -215,6 +215,10 @@ pub struct ProcessHarvest {
     #[cfg(target_os = "linux")]
     pub process_type: ProcessType,
 
+    /// The container name if the process is running under one.
+    #[cfg(target_os = "linux")]
+    pub container_type: Option<&'static str>,
+
     /// The nice value (user-settable scheduling hint).
     #[cfg(unix)]
     pub nice: i32,
