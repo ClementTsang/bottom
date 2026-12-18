@@ -48,7 +48,7 @@ The values are case-insensitive.
 
     - `nice`, `gid`, and `group` only work on Unix platforms
     - `threads` only works on Linux and macOS at the moment
-    - `container` only works on Linux and is inferred from common cgroup path conventions. Unknown or unrecognized paths are shown as `N/A`.
+    - `container` only works on Linux.
 
     Additionally, some columns may not work if certain features are disabled during compilation
     (e.g. the GPU columns will not work if the `gpu` feature is disabled).

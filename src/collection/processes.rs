@@ -55,6 +55,8 @@ cfg_select! {
 
 pub type Bytes = u64;
 
+/// (Extra) data we want when getting process data, to avoid
+/// extra overhead when that data isn't requested.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ProcessDataRequestKind {
     pub(crate) get_threads: bool,

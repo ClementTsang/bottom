@@ -254,6 +254,28 @@ All units are case-insensitive.
 | `GiB`    | Gibibytes   |
 | `TiB`    | Tebibytes   |
 
+### Container column (Linux)
+
+On Linux, you can enable the container column to see whether a process is spawned from within a container:
+
+```toml
+[processes]
+columns = ["pid", "name", "container"]
+```
+
+This checks the process' cgroup information to see
+if it has labels for one of the following:
+
+- Docker
+- Podman
+- containerd
+- CRI-O
+- LXC
+- Kubernetes
+
+If there are multiple labels, we'll generally take the first one; if there is not one or something that
+is not recognized, it'll just be `"N/A"`.
+
 ## Key bindings
 
 Note that key bindings are generally case-sensitive.
