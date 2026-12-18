@@ -164,7 +164,7 @@ nav:
           - "CPU Widget": usage/widgets/cpu-graph.md
           - "Memory Graph Widget": usage/widgets/memory-graph.md
           - "Network Graph Widget": usage/widgets/network-graph.md
-          - "Process Widget": usage/widgets/process.md
+          - "Process Widget": usage/widgets/processes.md
           - "Disk Widget": usage/widgets/disk.md
           - "Temperature Widget": usage/widgets/temperature-table.md
           - "Temperature Graph Widget": usage/widgets/temperature-graph.md

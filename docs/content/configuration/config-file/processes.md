@@ -23,6 +23,8 @@ If you want to change some of the default behaviour of the processes widget, you
 
 ## Columns
 
+For more info on what columns are available, see the [widget page](../../usage/widgets/processes.md).
+
 You can configure which columns are shown by the process widget by setting the `columns` setting:
 
 ```toml
