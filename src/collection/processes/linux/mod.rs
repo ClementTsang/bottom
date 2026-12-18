@@ -154,8 +154,6 @@ fn read_proc(
         total_memory,
         time_difference_in_secs,
         system_uptime,
-        get_process_threads: _,
-        get_process_swap: _,
     } = args;
 
     let process_state_char = stat.state;
@@ -351,7 +349,6 @@ pub(crate) struct PrevProc<'a> {
 pub(crate) struct ProcHarvestOptions {
     pub use_current_cpu_total: bool,
     pub unnormalized_cpu: bool,
-    pub get_process_threads: bool,
 }
 
 fn is_str_numeric(s: &str) -> bool {
@@ -367,8 +364,6 @@ pub(crate) struct ReadProcArgs {
     pub total_memory: u64,
     pub time_difference_in_secs: u64,
     pub system_uptime: u64,
-    pub get_process_threads: bool,
-    pub get_process_swap: bool,
 }
 
 pub(crate) fn linux_process_data(
@@ -379,12 +374,11 @@ pub(crate) fn linux_process_data(
         prev_idle: &mut collector.prev_idle,
         prev_non_idle: &mut collector.prev_non_idle,
     };
+    let process_data_request_kind = collector.process_data_request_kind;
     let proc_harvest_options = ProcHarvestOptions {
         use_current_cpu_total: collector.use_current_cpu_total,
         unnormalized_cpu: collector.unnormalized_cpu,
-        get_process_threads: collector.get_process_threads,
     };
-    let get_swap = collector.get_process_swap;
 
     let prev_process_details = &mut collector.prev_process_details;
     let user_table = &mut collector.user_table;
@@ -392,7 +386,6 @@ pub(crate) fn linux_process_data(
     let ProcHarvestOptions {
         use_current_cpu_total,
         unnormalized_cpu,
-        get_process_threads: get_threads,
     } = proc_harvest_options;
 
     let PrevProc {
@@ -441,22 +434,20 @@ pub(crate) fn linux_process_data(
         total_memory,
         time_difference_in_secs,
         system_uptime: sysinfo::System::uptime().unwrap_or_default(),
-        get_process_threads: get_threads,
-        get_process_swap: get_swap,
     };
 
     // TODO: Maybe pre-allocate these buffers in the future w/ routine cleanup.
     let mut buffer = String::new();
     let mut process_threads_to_check = HashMap::default();
+    let thread_data_request_kind = process_data_request_kind
+        .with_threads(false)
+        .with_swap(false);
 
     let mut process_vector: Vec<ProcessHarvest> = pids
         .filter_map(|pid_path| {
-            if let Ok((process, threads)) = Process::from_path(
-                pid_path,
-                &mut buffer,
-                args.get_process_threads,
-                args.get_process_swap,
-            ) {
+            if let Ok((process, threads)) =
+                Process::from_path(pid_path, &mut buffer, process_data_request_kind)
+            {
                 let pid = process.pid;
                 let prev_proc_details = prev_process_details.entry(pid).or_default();
 
@@ -502,7 +493,9 @@ pub(crate) fn linux_process_data(
         for tid_path in tid_paths {
             // VmSwap is process-wide, so don't collect it for individual
             // threads.
-            if let Ok((process, _)) = Process::from_path(tid_path, &mut buffer, false, false) {
+            if let Ok((process, _)) =
+                Process::from_path(tid_path, &mut buffer, thread_data_request_kind)
+            {
                 let tid = process.pid;
                 let prev_proc_details = prev_process_details.entry(tid).or_default();
 

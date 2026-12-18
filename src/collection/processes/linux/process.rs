@@ -17,7 +17,7 @@ use rustix::{
 
 use crate::collection::{
     page_size,
-    processes::{Pid, linux::is_str_numeric},
+    processes::{Pid, ProcessDataRequestKind, linux::is_str_numeric},
 };
 
 #[inline]
@@ -369,7 +369,7 @@ impl Process {
     /// buffer.
     #[inline]
     pub(crate) fn from_path(
-        pid_path: PathBuf, buffer: &mut String, get_threads: bool, get_swap: bool,
+        pid_path: PathBuf, buffer: &mut String, process_data_request_kind: ProcessDataRequestKind,
     ) -> anyhow::Result<(Process, Vec<PathBuf>)> {
         buffer.clear();
 
@@ -426,7 +426,7 @@ impl Process {
 
         reset(&mut root, buffer);
 
-        let swap_bytes = if get_swap && !stat.is_kernel_thread {
+        let swap_bytes = if process_data_request_kind.get_swap && !stat.is_kernel_thread {
             let bytes = open_at(&mut root, "status", &pid_dir)
                 .and_then(|file| get_swap_bytes(file, buffer))
                 .ok();
@@ -436,16 +436,21 @@ impl Process {
             None
         };
 
-        let container_type = open_at(&mut root, "cgroup", &pid_dir)
-            .ok()
-            .and_then(|mut file| {
-                file.read_to_string(buffer).ok()?;
-                Some(container_type_from_cgroups(buffer))
-            })
-            .flatten();
-        reset(&mut root, buffer);
+        let container_type = if process_data_request_kind.get_container_type {
+            let container_type = open_at(&mut root, "cgroup", &pid_dir)
+                .ok()
+                .and_then(|mut file| {
+                    file.read_to_string(buffer).ok()?;
+                    Some(container_type_from_cgroups(buffer))
+                })
+                .flatten();
+            reset(&mut root, buffer);
+            container_type
+        } else {
+            None
+        };
 
-        let threads = threads(&mut root, pid, get_threads);
+        let threads = threads(&mut root, pid, process_data_request_kind.get_threads);
 
         Ok((
             Process {
