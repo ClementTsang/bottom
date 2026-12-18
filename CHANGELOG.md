@@ -38,9 +38,10 @@ That said, these are more guidelines rather than hard rules, though the project 
 - [#2357](https://github.com/ClementTsang/bottom/pull/2357): Add UID column and searching for the process widget.
 - [#2358](https://github.com/ClementTsang/bottom/pull/2358): Add GID column and searching for the process widget on Unix systems.
 - [#2356](https://github.com/ClementTsang/bottom/pull/2356): Add support for collecting Intel VRAM usage on Linux.
-- [#2360](https://github.com/ClementTsang/bottom/pull/2360): A a group column and searching for the process widget on Unix systems.
+- [#2360](https://github.com/ClementTsang/bottom/pull/2360): Add a group column and searching for the process widget on Unix systems.
 - [#2364](https://github.com/ClementTsang/bottom/pull/2364): Add improved CPU legend location options.
-- [2368](https://github.com/ClementTsang/bottom/pull/2368): Make CPU legend sortable.
+- [#2368](https://github.com/ClementTsang/bottom/pull/2368): Make CPU legend sortable.
+- [#2369](https://github.com/ClementTsang/bottom/pull/2369): Add a column for the container type of a process for the process widget.
 
 ### Changes
 
