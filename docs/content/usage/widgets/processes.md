@@ -46,33 +46,34 @@ With the feature flag (`--disable_gpu` on Linux/Windows to disable) and gpu proc
 The process table supports the following columns. Some columns are only available on certain platforms or when built
 with optional features:
 
-| Column   | Configuration name(s) | Description                            | Availability                                              |
-| -------- | --------------------- | -------------------------------------- | --------------------------------------------------------- |
-| CPU%     | `cpu%`                | CPU usage                              |                                                           |
-| Mem      | `mem`                 | Memory usage as a value                |                                                           |
-| Mem%     | `mem%`                | Memory usage as a percentage           |                                                           |
-| Virt     | `virt`                | Virtual memory usage                   |                                                           |
-| Swap     | `swap`                | Swap usage                             |                                                           |
-| PID      | `pid`                 | Process ID                             |                                                           |
-| Count    | `count`               | Number of processes in a grouped entry | Only available when [grouping](#grouping) processes       |
-| Name     | `name`                | Process name                           |                                                           |
-| Command  | `command`             | Full process command                   |                                                           |
-| R/s      | `read`                | Disk reads per second                  |                                                           |
-| W/s      | `write`               | Disk writes per second                 |                                                           |
-| T.Read   | `tread`               | Total amount read from disk            |                                                           |
-| T.Write  | `twrite`              | Total amount written to disk           |                                                           |
-| State    | `state`               | Process state                          | Only available when _not_ [grouping](#grouping) processes |
-| User     | `user`                | Process owner                          |                                                           |
-| UID      | `uid`                 | Effective user ID (SID on Windows)     |                                                           |
-| GID      | `gid`                 | Group ID                               | Unix-only                                                 |
-| Group    | `group`               | Process owner's group                  | Unix-only                                                 |
-| Time     | `time`                | Process uptime                         |                                                           |
-| Nice     | `nice`                | Nice value                             | Unix-only                                                 |
-| Priority | `priority`            | Process priority                       |                                                           |
-| GMem     | `gmem`                | GPU memory usage as a value            | GPU feature must be enabled at build-time                 |
-| GMem%    | `gmem%`               | GPU memory usage as a percentage       | GPU feature must be enabled at build-time                 |
-| GPU%     | `gpu%`                | GPU utilization                        | GPU feature must be enabled at build-time                 |
-| Threads  | `threads`             | Number of process threads              | Linux and macOS only                                      |
+| Column    | Configuration name(s) | Description                                      | Availability                                              |
+| --------- | --------------------- | ------------------------------------------------ | --------------------------------------------------------- |
+| CPU%      | `cpu%`                | CPU usage                                        |                                                           |
+| Mem       | `mem`                 | Memory usage as a value                          |                                                           |
+| Mem%      | `mem%`                | Memory usage as a percentage                     |                                                           |
+| Virt      | `virt`                | Virtual memory usage                             |                                                           |
+| Swap      | `swap`                | Swap usage                                       |                                                           |
+| PID       | `pid`                 | Process ID                                       |                                                           |
+| Count     | `count`               | Number of processes in a grouped entry           | Only available when [grouping](#grouping) processes       |
+| Name      | `name`                | Process name                                     |                                                           |
+| Command   | `command`             | Full process command                             |                                                           |
+| R/s       | `read`                | Disk reads per second                            |                                                           |
+| W/s       | `write`               | Disk writes per second                           |                                                           |
+| T.Read    | `tread`               | Total amount read from disk                      |                                                           |
+| T.Write   | `twrite`              | Total amount written to disk                     |                                                           |
+| State     | `state`               | Process state                                    | Only available when _not_ [grouping](#grouping) processes |
+| User      | `user`                | Process owner                                    |                                                           |
+| UID       | `uid`                 | Effective user ID (SID on Windows)               |                                                           |
+| GID       | `gid`                 | Group ID                                         | Unix only                                                 |
+| Group     | `group`               | Process owner's group                            | Unix only                                                 |
+| Time      | `time`                | Process uptime                                   |                                                           |
+| Nice      | `nice`                | Nice value                                       | Unix only                                                 |
+| Priority  | `priority`            | Process priority                                 |                                                           |
+| GMem      | `gmem`                | GPU memory usage as a value                      | GPU feature must be enabled at build-time                 |
+| GMem%     | `gmem%`               | GPU memory usage as a percentage                 | GPU feature must be enabled at build-time                 |
+| GPU%      | `gpu%`                | GPU utilization                                  | GPU feature must be enabled at build-time                 |
+| Threads   | `threads`             | Number of process threads                        | Linux and macOS only                                      |
+| Container | `container`           | Whether the process is running under a container | Linux only                                                |
 
 Memory columns can be toggled between values and percentages with ++"%"++.
 
@@ -253,6 +254,28 @@ All units are case-insensitive.
 | `MiB`    | Mebibytes   |
 | `GiB`    | Gibibytes   |
 | `TiB`    | Tebibytes   |
+
+### Container column (Linux)
+
+On Linux, you can enable the container column to see whether a process is spawned from within a container:
+
+```toml
+[processes]
+columns = ["pid", "name", "container"]
+```
+
+This checks the process' cgroup information to see
+if it has labels for one of the following:
+
+- Docker
+- Podman
+- containerd
+- CRI-O
+- LXC
+- Kubernetes
+
+If there are multiple labels, we'll generally take the first one; if there is not one or something that
+is not recognized, it'll just be `"N/A"`.
 
 ## Key bindings
 

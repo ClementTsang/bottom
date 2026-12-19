@@ -33,6 +33,7 @@ use self::{
 use crate::{
     app::{filter::Filter, layout_manager::*, *},
     canvas::components::time_series::LegendPosition,
+    collection::processes::ProcessDataRequestKind,
     components::time_series::TimeseriesConfig,
     constants::*,
     utils::data_units::DataUnit,
@@ -461,6 +462,23 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
     let enable_zram = get_enable_zram(config);
     let enable_zswap = get_enable_zswap(config);
     let enable_gpu = get_enable_gpu(args, config);
+    let process_data_request_kind = ProcessDataRequestKind::default()
+        .with_threads(is_flag_enabled_in!(
+            get_threads,
+            args.process,
+            config.processes
+        ))
+        .with_swap(
+            proc_columns
+                .as_ref()
+                .is_some_and(|columns| columns.contains(&ProcWidgetColumn::Swap)),
+        );
+    #[cfg(target_os = "linux")]
+    let process_data_request_kind = process_data_request_kind.with_container_type(
+        proc_columns
+            .as_ref()
+            .is_some_and(|columns| columns.contains(&ProcWidgetColumn::Container)),
+    );
 
     // TODO: Can probably just reuse the options struct.
     let app_config_fields = AppConfigFields {
@@ -483,10 +501,7 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
             processes.unnormalized_cpu,
             flags.unnormalized_cpu,
         ),
-        get_process_threads: is_flag_enabled_in!(get_threads, args.process, config.processes),
-        get_process_swap: proc_columns
-            .as_ref()
-            .is_some_and(|columns| columns.contains(&ProcWidgetColumn::Swap)),
+        process_data_request_kind,
         use_basic_mode,
         default_time_value,
         time_interval: get_time_interval(args, config, retention_ms)?,

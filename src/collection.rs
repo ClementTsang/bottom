@@ -189,8 +189,7 @@ pub struct DataCollector {
     unnormalized_cpu: bool,
     use_current_cpu_total: bool,
     show_average_cpu: bool,
-    get_process_threads: bool,
-    get_process_swap: bool,
+    process_data_request_kind: processes::ProcessDataRequestKind,
 
     last_list_collection_time: Instant,
     should_run_less_routine_tasks: bool,
@@ -256,8 +255,7 @@ impl DataCollector {
             prev_non_idle: 0_f64,
             use_current_cpu_total: false,
             unnormalized_cpu: false,
-            get_process_threads: false,
-            get_process_swap: false,
+            process_data_request_kind: processes::ProcessDataRequestKind::default(),
             last_collection_time,
             total_rx: 0,
             total_tx: 0,
@@ -330,12 +328,10 @@ impl DataCollector {
         self.show_average_cpu = show_average_cpu;
     }
 
-    pub fn set_get_process_threads(&mut self, get_process_threads: bool) {
-        self.get_process_threads = get_process_threads;
-    }
-
-    pub fn set_get_process_swap(&mut self, get_process_swap: bool) {
-        self.get_process_swap = get_process_swap;
+    pub fn set_process_data_request_kind(
+        &mut self, process_data_request_kind: processes::ProcessDataRequestKind,
+    ) {
+        self.process_data_request_kind = process_data_request_kind;
     }
 
     pub fn set_include_unmounted_disks(&mut self, include_unmounted_disks: bool) {

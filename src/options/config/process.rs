@@ -142,6 +142,17 @@ mod test {
         toml_edit::de::from_str::<ProcessesConfig>(config).expect_err("Should error out!");
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn valid_container_column_config() {
+        let config = r#"columns = ["container type"]"#;
+        let generated: ProcessesConfig = toml_edit::de::from_str(config).unwrap();
+        assert_eq!(
+            to_columns(generated.columns),
+            vec![ProcWidgetColumn::Container]
+        );
+    }
+
     #[test]
     fn valid_default_sort_config() {
         let config = r#"default_sort = "mem""#;

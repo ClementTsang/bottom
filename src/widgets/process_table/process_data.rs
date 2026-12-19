@@ -271,6 +271,8 @@ pub struct ProcWidgetData {
     /// The process "type". Used to colour things.
     #[cfg(target_os = "linux")]
     pub process_type: ProcessType,
+    #[cfg(target_os = "linux")]
+    pub container_type: MergedValue<Arc<str>>,
     #[cfg(unix)]
     pub nice: i32,
     pub priority: i32,
@@ -329,6 +331,8 @@ impl ProcWidgetData {
             gpu_usage: process.gpu_util,
             #[cfg(target_os = "linux")]
             process_type: process.process_type,
+            #[cfg(target_os = "linux")]
+            container_type: process.container_type.map(Arc::from).into(),
             #[cfg(unix)]
             nice: process.nice,
             priority: process.priority,
@@ -375,6 +379,15 @@ impl ProcWidgetData {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    fn container_type_string(&self) -> String {
+        match &self.container_type {
+            MergedValue::One(Some(container_type)) => container_type.to_string(),
+            MergedValue::One(None) => "N/A".to_string(),
+            MergedValue::Many(_) => "Mixed".to_string(),
+        }
+    }
+
     fn to_string(&self, column: &ProcColumn) -> String {
         match column {
             &ProcColumn::Priority => self.priority.to_string(),
@@ -411,6 +424,8 @@ impl ProcWidgetData {
                 .num_threads
                 .map(|n| n.to_string())
                 .unwrap_or_else(|| "N/A".to_string()),
+            #[cfg(target_os = "linux")]
+            ProcColumn::Container => self.container_type_string(),
         }
     }
 }
@@ -467,6 +482,8 @@ impl DataToCell<ProcColumn> for ProcWidgetData {
                 .map(|n| n.to_string())
                 .unwrap_or_else(|| "N/A".to_string())
                 .into(),
+            #[cfg(target_os = "linux")]
+            ProcColumn::Container => self.container_type_string().into(),
         })
     }
 
@@ -621,5 +638,23 @@ mod test {
             false,
         ));
         assert_eq!(unknown.num_threads, None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_container_type_cell_values() {
+        let process = ProcessHarvest {
+            container_type: Some("Docker"),
+            ..Default::default()
+        };
+        let data = ProcWidgetData::from_data(&process, false, false);
+        assert_eq!(data.to_string(&ProcColumn::Container), "Docker");
+
+        let unknown = ProcWidgetData::from_data(&ProcessHarvest::default(), false, false);
+        assert_eq!(unknown.to_string(&ProcColumn::Container), "N/A");
+
+        let mut mixed = data;
+        mixed.container_type = MergedValue::Many(2);
+        assert_eq!(mixed.to_string(&ProcColumn::Container), "Mixed");
     }
 }

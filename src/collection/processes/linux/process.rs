@@ -17,7 +17,7 @@ use rustix::{
 
 use crate::collection::{
     page_size,
-    processes::{Pid, linux::is_str_numeric},
+    processes::{Pid, ProcessDataRequestKind, linux::is_str_numeric},
 };
 
 #[inline]
@@ -276,6 +276,65 @@ fn get_swap_bytes(f: File, buffer: &mut String) -> anyhow::Result<u64> {
     Err(anyhow!("VmSwap field not found"))
 }
 
+fn component_starts_with(component: &str, prefix: &str) -> bool {
+    component
+        .get(..prefix.len())
+        .is_some_and(|value| value.eq_ignore_ascii_case(prefix))
+}
+
+fn container_type_from_cgroups(cgroups: &str) -> Option<&'static str> {
+    let mut is_kubernetes = false;
+    let mut is_lxc = false;
+
+    for line in cgroups.lines() {
+        let Some(path) = line.splitn(3, ':').nth(2) else {
+            continue;
+        };
+
+        for component in path.split('/') {
+            // See https://github.com/kubernetes/kubernetes/issues/130982
+            if component_starts_with(component, "cri-containerd-") {
+                return Some("containerd");
+            }
+            if component_starts_with(component, "crio-") {
+                return Some("CRI-O");
+            }
+
+            // https://docs.docker.com/engine/containers/runmetrics/
+            if component.eq_ignore_ascii_case("docker")
+                || component_starts_with(component, "docker-")
+            {
+                return Some("Docker");
+            }
+
+            // See https://github.com/podman-container-tools/podman/issues/21816
+            if component.eq_ignore_ascii_case("libpod")
+                || component_starts_with(component, "libpod-")
+            {
+                return Some("Podman");
+            }
+
+            // See https://github.com/kubernetes/kubernetes/issues/62896.
+            is_kubernetes |= component.eq_ignore_ascii_case("kubepods")
+                || component_starts_with(component, "kubepods.")
+                || component_starts_with(component, "kubepods-");
+
+            // See https://discuss.linuxcontainers.org/t/lxc-4-0-lts-has-been-released/7182.
+            is_lxc |= component.eq_ignore_ascii_case("lxc")
+                || component_starts_with(component, "lxc.payload.")
+                || component_starts_with(component, "lxc.monitor.");
+        }
+    }
+
+    if is_lxc {
+        Some("LXC")
+    } else if is_kubernetes {
+        Some("Kubernetes")
+    } else {
+        None
+    }
+}
+
 /// A wrapper around a Linux process operations in `/proc/<PID>`.
 ///
 /// Core documentation based on [proc's manpages](https://man7.org/linux/man-pages/man5/proc.5.html).
@@ -287,6 +346,7 @@ pub(crate) struct Process {
     pub io: Option<Io>,
     pub cmdline: Option<String>,
     pub swap_bytes: Option<u64>,
+    pub container_type: Option<&'static str>,
 }
 
 #[inline]
@@ -309,7 +369,7 @@ impl Process {
     /// buffer.
     #[inline]
     pub(crate) fn from_path(
-        pid_path: PathBuf, buffer: &mut String, get_threads: bool, get_swap: bool,
+        pid_path: PathBuf, buffer: &mut String, process_data_request_kind: ProcessDataRequestKind,
     ) -> anyhow::Result<(Process, Vec<PathBuf>)> {
         buffer.clear();
 
@@ -366,7 +426,7 @@ impl Process {
 
         reset(&mut root, buffer);
 
-        let swap_bytes = if get_swap && !stat.is_kernel_thread {
+        let swap_bytes = if process_data_request_kind.get_swap && !stat.is_kernel_thread {
             let bytes = open_at(&mut root, "status", &pid_dir)
                 .and_then(|file| get_swap_bytes(file, buffer))
                 .ok();
@@ -376,7 +436,21 @@ impl Process {
             None
         };
 
-        let threads = threads(&mut root, pid, get_threads);
+        let container_type = if process_data_request_kind.get_container_type {
+            let container_type = open_at(&mut root, "cgroup", &pid_dir)
+                .ok()
+                .and_then(|mut file| {
+                    file.read_to_string(buffer).ok()?;
+                    Some(container_type_from_cgroups(buffer))
+                })
+                .flatten();
+            reset(&mut root, buffer);
+            container_type
+        } else {
+            None
+        };
+
+        let threads = threads(&mut root, pid, process_data_request_kind.get_threads);
 
         Ok((
             Process {
@@ -387,6 +461,7 @@ impl Process {
                 io,
                 cmdline,
                 swap_bytes,
+                container_type,
             },
             threads,
         ))
@@ -547,5 +622,60 @@ mod tests {
         let status = "Name:\ttest\nVmSwap:\tinvalid kB\n";
 
         assert!(swap_file(status).is_err());
+    }
+
+    #[test]
+    fn detects_container_types_from_cgroup_paths() {
+        assert_eq!(
+            container_type_from_cgroups("0::/system.slice/docker-abc.scope\n"),
+            Some("Docker")
+        );
+        assert_eq!(
+            container_type_from_cgroups(
+                "1:name=systemd:/user.slice/user-1000.slice/libpod-abc.scope\n"
+            ),
+            Some("Podman")
+        );
+        assert_eq!(
+            container_type_from_cgroups(
+                "0::/kubepods.slice/kubepods-burstable.slice/cri-containerd-abc.scope\n"
+            ),
+            Some("containerd")
+        );
+        assert_eq!(
+            container_type_from_cgroups("0::/kubepods/burstable/podabc/container-id\n"),
+            Some("Kubernetes")
+        );
+        assert_eq!(
+            container_type_from_cgroups("2:cpu:/lxc/my-container\n"),
+            Some("LXC")
+        );
+        assert_eq!(
+            container_type_from_cgroups("0::/system.slice/crio-abc.scope\n"),
+            Some("CRI-O")
+        );
+    }
+
+    #[test]
+    fn ignores_unrecognized_cgroup_paths() {
+        assert_eq!(
+            container_type_from_cgroups(
+                "0::/user.slice/user-1000.slice/session-3.scope\n\
+                 1:name=systemd:/system.slice/sshd.service\n"
+            ),
+            None
+        );
+        assert_eq!(container_type_from_cgroups(""), None);
+    }
+
+    #[test]
+    fn prefers_runtime_over_kubernetes_parent_cgroup() {
+        assert_eq!(
+            container_type_from_cgroups(
+                "0::/kubepods/burstable/podabc/container-id\n\
+                 1:name=systemd:/system.slice/docker-container.scope\n"
+            ),
+            Some("Docker")
+        );
     }
 }

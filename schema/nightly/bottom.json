@@ -1128,6 +1128,8 @@
       "enum": [
         "CPU%",
         "Command",
+        "Container",
+        "Container Type",
         "Count",
         "GID",
         "GMem",
@@ -1167,6 +1169,8 @@
         "Wps",
         "Write",
         "command",
+        "container",
+        "container type",
         "count",
         "cpu%",
         "gid",

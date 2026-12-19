@@ -55,6 +55,34 @@ cfg_select! {
 
 pub type Bytes = u64;
 
+/// (Extra) data we want when getting process data, to avoid
+/// extra overhead when that data isn't requested.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ProcessDataRequestKind {
+    pub(crate) get_threads: bool,
+    pub(crate) get_swap: bool,
+    #[cfg(target_os = "linux")]
+    pub(crate) get_container_type: bool,
+}
+
+impl ProcessDataRequestKind {
+    pub(crate) fn with_threads(mut self, get_threads: bool) -> Self {
+        self.get_threads = get_threads;
+        self
+    }
+
+    pub(crate) fn with_swap(mut self, get_swap: bool) -> Self {
+        self.get_swap = get_swap;
+        self
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn with_container_type(mut self, get_container_type: bool) -> Self {
+        self.get_container_type = get_container_type;
+        self
+    }
+}
+
 cfg_select! {
     target_family = "windows" => {
         /// Windows UID (a SID; we reimport sysinfo's).
@@ -214,6 +242,10 @@ pub struct ProcessHarvest {
     /// The process entry "type".
     #[cfg(target_os = "linux")]
     pub process_type: ProcessType,
+
+    /// The container name if the process is running under one.
+    #[cfg(target_os = "linux")]
+    pub container_type: Option<&'static str>,
 
     /// The nice value (user-settable scheduling hint).
     #[cfg(unix)]
