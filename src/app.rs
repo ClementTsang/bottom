@@ -1031,6 +1031,8 @@ impl App {
             self.handle_char(caught_char);
         } else if self.command_dialog.is_open() {
             match caught_char {
+                'J' => self.handle_char('j'),
+                'K' => self.handle_char('k'),
                 'j' | 'k' | 'g' | 'G' => self.handle_char(caught_char),
                 _ => self.reset_multi_tap_keys(),
             }
@@ -1053,6 +1055,8 @@ impl App {
                             }
                         }
                     }
+                    'J' => self.handle_char('j'),
+                    'K' => self.handle_char('k'),
                     'j' | 'k' | 'g' | 'G' => self.handle_char(caught_char),
                     '/' => {
                         self.help_dialog_state.open_search();
@@ -1113,6 +1117,7 @@ impl App {
 
     // FIXME: Refactor this system...
     fn handle_char(&mut self, caught_char: char) {
+        let caught_char = keybind_char(caught_char);
         match caught_char {
             '/' => {
                 self.on_slash();
@@ -2550,6 +2555,61 @@ impl App {
                 .insert_string(paste);
 
             proc_widget_state.update_query();
+        }
+    }
+}
+
+/// Map a character to the keybind it should trigger.
+///
+/// Some uppercase letters have their own bindings (e.g. `G` to jump to the
+/// end, `P` to toggle the full command, `H`/`J`/`K`/`L` to move between
+/// widgets) and are left as-is. The uppercase forms of the remaining
+/// lowercase-only bindings (`e`, `f`, `n`, `r`, `t`, `u`, `z`) are
+/// otherwise unbound, so they act as their lowercase counterparts. This
+/// keeps those shortcuts working with Caps Lock on, where the terminal
+/// reports the uppercase letter. Text input (search) does not go through
+/// this function, so typing uppercase there is unaffected.
+fn keybind_char(caught_char: char) -> char {
+    match caught_char {
+        'E' | 'F' | 'N' | 'R' | 'T' | 'U' | 'Z' => caught_char.to_ascii_lowercase(),
+        _ => caught_char,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::keybind_char;
+
+    #[test]
+    fn unbound_uppercase_acts_as_lowercase() {
+        for (upper, lower) in [
+            ('E', 'e'),
+            ('F', 'f'),
+            ('N', 'n'),
+            ('R', 'r'),
+            ('T', 't'),
+            ('U', 'u'),
+            ('Z', 'z'),
+        ] {
+            assert_eq!(keybind_char(upper), lower);
+        }
+    }
+
+    #[test]
+    fn uppercase_with_own_binding_is_unchanged() {
+        // G/P: jump to end / toggle command. H/J/K/L and A/D/W/S: widget
+        // movement. I: invert sort. C/M: GPU columns (with the gpu feature).
+        for c in [
+            'G', 'P', 'H', 'J', 'K', 'L', 'A', 'D', 'W', 'S', 'I', 'C', 'M',
+        ] {
+            assert_eq!(keybind_char(c), c);
+        }
+    }
+
+    #[test]
+    fn other_chars_are_unchanged() {
+        for c in ['e', 'f', 'g', 'j', 'q', '/', '?', '+', '-', '1'] {
+            assert_eq!(keybind_char(c), c);
         }
     }
 }
