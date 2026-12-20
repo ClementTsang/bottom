@@ -85,6 +85,8 @@ impl Styles {
             bar_type: BarType::default(),
             #[cfg(target_os = "linux")]
             thread_text_style: hex!("#458588"),
+            #[cfg(target_os = "linux")]
+            container_text_style: hex!("#83a598"),
         }
     }
 
@@ -169,6 +171,8 @@ impl Styles {
             bar_type: BarType::default(),
             #[cfg(target_os = "linux")]
             thread_text_style: hex!("#458588"),
+            #[cfg(target_os = "linux")]
+            container_text_style: hex!("#076678"),
         }
     }
 }

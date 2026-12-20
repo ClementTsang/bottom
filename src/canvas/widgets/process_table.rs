@@ -92,11 +92,12 @@ impl Painter {
                 selection_state: SelectionState::new(app_state.is_expanded, is_on_widget),
             };
 
-            proc_widget_state.table.draw(
+            proc_widget_state.table.draw_with_state(
                 f,
                 &draw_info,
                 app_state.widget_map.get_mut(&widget_id),
                 self,
+                &proc_widget_state.highlight_containers,
             );
         }
     }
