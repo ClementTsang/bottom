@@ -74,6 +74,8 @@ with optional features:
 | GPU%      | `gpu%`                | GPU utilization                                  | GPU feature must be enabled at build-time                 |
 | Threads   | `threads`             | Number of process threads                        | Linux and macOS only                                      |
 | Container | `container`           | Whether the process is running under a container | Linux only                                                |
+| PSS       | `pss`                 | Proportional set size                            | Linux only                                                |
+| Private   | `private`             | Private memory (clean + dirty)                   | Linux only                                                |
 
 Memory columns can be toggled between values and percentages with ++"%"++.
 
