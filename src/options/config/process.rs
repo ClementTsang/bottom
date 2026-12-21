@@ -126,6 +126,7 @@ mod test {
                 ProcWidgetColumn::TotalMem,
                 ProcWidgetColumn::TotalVirt,
                 ProcWidgetColumn::TotalVirt,
+                ProcWidgetColumn::TotalVirt,
                 ProcWidgetColumn::TotalRead,
                 ProcWidgetColumn::TotalWrite,
                 ProcWidgetColumn::ReadPerSecond,
