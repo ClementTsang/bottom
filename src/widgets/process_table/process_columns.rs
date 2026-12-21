@@ -23,6 +23,8 @@ pub enum ProcColumn {
     MemPercent,
     VirtualMem,
     Swap,
+    TotalMem,
+    TotalVirt,
     Pid,
     Count,
     Name,
@@ -68,6 +70,8 @@ impl ProcColumn {
             ProcColumn::MemValue | ProcColumn::MemPercent => &["Mem", "Mem%", "Memory", "Memory%"],
             ProcColumn::VirtualMem => &["Virt", "Virtual", "VirtMem", "Virtual Memory"],
             ProcColumn::Swap => &["Swap"],
+            ProcColumn::TotalMem => &["TotalMem", "Total Mem", "Total Memory"],
+            ProcColumn::TotalVirt => &["TotalVirt", "Total Virt", "Total Virtual"],
             ProcColumn::ReadPerSecond => &["R/s", "Read", "Rps"],
             ProcColumn::WritePerSecond => &["W/s", "Write", "Wps"],
             ProcColumn::TotalRead => &["T.Read", "TRead", "Total Read"],
@@ -104,6 +108,8 @@ impl ColumnHeader for ProcColumn {
             ProcColumn::MemPercent => "Mem%",
             ProcColumn::VirtualMem => "Virt",
             ProcColumn::Swap => "Swap",
+            ProcColumn::TotalMem => "TotalMem",
+            ProcColumn::TotalVirt => "TotalVirt",
             ProcColumn::Pid => "PID",
             ProcColumn::Count => "Count",
             ProcColumn::Name => "Name",
@@ -204,6 +210,16 @@ impl SortsRow for ProcColumn {
             }
             ProcColumn::Swap => {
                 data.sort_by(|a, b| sort_partial_fn(descending)(&a.swap_bytes, &b.swap_bytes));
+            }
+            ProcColumn::TotalMem => {
+                data.sort_by(|a, b| {
+                    sort_partial_fn(descending)(a.total_mem_bytes(), b.total_mem_bytes())
+                });
+            }
+            ProcColumn::TotalVirt => {
+                data.sort_by(|a, b| {
+                    sort_partial_fn(descending)(a.total_virt_bytes(), b.total_virt_bytes())
+                });
             }
             ProcColumn::Pid => {
                 data.sort_by(|a, b| sort_partial_fn(descending)(a.pid, b.pid));
@@ -306,6 +322,8 @@ impl ProcColumn {
             "mem" | "mem%" | "memory" | "memory%" => Some(ProcColumn::MemPercent),
             "virt" | "virtual" | "virtmem" | "virtual memory" => Some(ProcColumn::VirtualMem),
             "swap" => Some(ProcColumn::Swap),
+            "totalmem" | "total mem" | "total memory" => Some(ProcColumn::TotalMem),
+            "totalvirt" | "total virt" | "total virtual" => Some(ProcColumn::TotalVirt),
             "pid" => Some(ProcColumn::Pid),
             "count" => Some(ProcColumn::Count),
             "name" => Some(ProcColumn::Name),
@@ -358,6 +376,8 @@ impl From<&ProcColumn> for ProcWidgetColumn {
             ProcColumn::MemPercent | ProcColumn::MemValue => ProcWidgetColumn::Mem,
             ProcColumn::VirtualMem => ProcWidgetColumn::VirtualMem,
             ProcColumn::Swap => ProcWidgetColumn::Swap,
+            ProcColumn::TotalMem => ProcWidgetColumn::TotalMem,
+            ProcColumn::TotalVirt => ProcWidgetColumn::TotalVirt,
             ProcColumn::ReadPerSecond => ProcWidgetColumn::ReadPerSecond,
             ProcColumn::WritePerSecond => ProcWidgetColumn::WritePerSecond,
             ProcColumn::TotalRead => ProcWidgetColumn::TotalRead,
