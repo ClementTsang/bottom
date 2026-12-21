@@ -12,6 +12,8 @@ use concat_string::concat_string;
 use ratatui::widgets::Row;
 
 use super::process_columns::ProcColumn;
+#[cfg(target_os = "linux")]
+use crate::canvas::components::data_table::DataToCellWithState;
 #[cfg(unix)]
 use crate::collection::processes::Gid;
 #[cfg(target_os = "linux")]
@@ -19,7 +21,7 @@ use crate::collection::processes::ProcessType;
 use crate::{
     canvas::{
         Painter,
-        components::data_table::{DataTableColumn, DataToCell, DataToCellWithState},
+        components::data_table::{DataTableColumn, DataToCell},
     },
     collection::processes::{Bytes, Pid, ProcessHarvest, Uid},
     dec_bytes_per_second_string,
