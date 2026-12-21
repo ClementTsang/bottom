@@ -52,6 +52,7 @@ pub struct AppConfigFields {
     pub use_current_cpu_total: bool,
     pub unnormalized_cpu: bool,
     pub process_data_request_kind: ProcessDataRequestKind,
+    pub highlight_containers: bool,
     pub use_basic_mode: bool,
     pub default_time_value: u64,
     pub time_interval: u64,

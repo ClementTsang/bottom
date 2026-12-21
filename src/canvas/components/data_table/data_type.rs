@@ -43,3 +43,12 @@ where
     where
         Self: Sized;
 }
+
+/// Style a cell given a column as well as some form of state/config.
+pub trait DataToCellWithState<H, State>: DataToCell<H>
+where
+    H: ColumnHeader,
+{
+    /// Style a cell using the supplied widget-specific state.
+    fn style_cell_with_state(&self, column: &H, painter: &Painter, state: &State) -> Option<Style>;
+}

@@ -82,6 +82,8 @@ impl Styles {
             bar_type: BarType::default(),
             #[cfg(target_os = "linux")]
             thread_text_style: colour!(Color::Green),
+            #[cfg(target_os = "linux")]
+            container_text_style: colour!(Color::LightCyan),
         }
     }
 

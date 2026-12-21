@@ -237,4 +237,5 @@ These can be set under `[styles.widgets]`:
 | `selected_text`          | Text styling for text when representing something that is selected                                         | `selected_text = { colour = "black", bg_colour = "blue", bold = true }` |
 | `disabled_text`          | Text styling for text when representing something that is disabled                                         | `disabled_text = { colour = "black", bg_colour = "blue", bold = true }` |
 | `thread_text`            | Text styling for text when representing process thread, only usable on Linux at the moment                 | `thread_text = { colour = "green", bg_colour = "blue", bold = true }`   |
+| `container_text`         | Text styling for processes running under containers, only usable on Linux at the moment                    | `container_text = { colour = "cyan", bold = true }`                     |
 | `bar_type`               | What to fill bar widgets with (e.g. basic CPU/memory); either `"pipe"` (default), `"block"`, or `"square"` | `bar_type = "block"`                                                    |

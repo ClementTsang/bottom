@@ -12,6 +12,8 @@ use concat_string::concat_string;
 use ratatui::widgets::Row;
 
 use super::process_columns::ProcColumn;
+#[cfg(target_os = "linux")]
+use crate::canvas::components::data_table::DataToCellWithState;
 #[cfg(unix)]
 use crate::collection::processes::Gid;
 #[cfg(target_os = "linux")]
@@ -401,6 +403,14 @@ impl ProcWidgetData {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    fn has_container_type(&self) -> bool {
+        matches!(
+            &self.container_type,
+            MergedValue::One(Some(_)) | MergedValue::Many(_)
+        )
+    }
+
     fn to_string(&self, column: &ProcColumn) -> String {
         match column {
             &ProcColumn::Priority => self.priority.to_string(),
@@ -540,6 +550,24 @@ impl DataToCell<ProcColumn> for ProcWidgetData {
     }
 }
 
+#[cfg(target_os = "linux")]
+impl DataToCellWithState<ProcColumn, bool> for ProcWidgetData {
+    fn style_cell_with_state(
+        &self, column: &ProcColumn, painter: &Painter, highlight_containers: &bool,
+    ) -> Option<ratatui::style::Style> {
+        self.style_cell(column, painter).or_else(|| {
+            if matches!(column, ProcColumn::Name | ProcColumn::Command)
+                && *highlight_containers
+                && self.has_container_type()
+            {
+                Some(painter.styles.container_text_style)
+            } else {
+                None
+            }
+        })
+    }
+}
+
 #[cfg(test)]
 mod test {
     use std::time::Duration;
@@ -673,5 +701,26 @@ mod test {
         let mut mixed = data;
         mixed.container_type = MergedValue::Many(2);
         assert_eq!(mixed.to_string(&ProcColumn::Container), "Mixed");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_highlighting_containers_merged() {
+        let containerized = ProcWidgetData::from_data(
+            &ProcessHarvest {
+                container_type: Some("Docker"),
+                ..Default::default()
+            },
+            false,
+            false,
+        );
+        assert!(containerized.has_container_type());
+
+        let unrecognized = ProcWidgetData::from_data(&ProcessHarvest::default(), false, false);
+        assert!(!unrecognized.has_container_type());
+
+        let mut mixed = containerized;
+        mixed.container_type = MergedValue::Many(2);
+        assert!(mixed.has_container_type());
     }
 }

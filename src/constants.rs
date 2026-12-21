@@ -791,6 +791,8 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 #bg_colour = "black"
 # Only supported on Linux.
 #thread_text = {colour = "green"}
+# Text styling for process names and commands in containers; only used when processes.highlight_containers is enabled.
+#container_text = {colour = "light cyan"}
 # One of "pipe", "block", or "square".
 #bar_type = "pipe"
 

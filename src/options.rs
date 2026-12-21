@@ -462,6 +462,11 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
     let enable_zram = get_enable_zram(config);
     let enable_zswap = get_enable_zswap(config);
     let enable_gpu = get_enable_gpu(args, config);
+    let highlight_containers = config
+        .processes
+        .as_ref()
+        .and_then(|cfg| cfg.highlight_containers)
+        .unwrap_or(false);
     let process_data_request_kind = ProcessDataRequestKind::default()
         .with_threads(is_flag_enabled_in!(
             get_threads,
@@ -475,9 +480,10 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
         );
     #[cfg(target_os = "linux")]
     let process_data_request_kind = process_data_request_kind.with_container_type(
-        proc_columns
-            .as_ref()
-            .is_some_and(|columns| columns.contains(&ProcWidgetColumn::Container)),
+        highlight_containers
+            || proc_columns
+                .as_ref()
+                .is_some_and(|columns| columns.contains(&ProcWidgetColumn::Container)),
     );
 
     // TODO: Can probably just reuse the options struct.
@@ -502,6 +508,7 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
             flags.unnormalized_cpu,
         ),
         process_data_request_kind,
+        highlight_containers,
         use_basic_mode,
         default_time_value,
         time_interval: get_time_interval(args, config, retention_ms)?,

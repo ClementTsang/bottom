@@ -175,6 +175,9 @@
 # Gather process child thread information
 #get_threads = false
 
+# Highlight names and commands for processes in containers. Linux only.
+#highlight_containers = false
+
 # Hide kernel threads from being shown. Linux only.
 #hide_k_threads = false
 
@@ -539,6 +542,8 @@
 #bg_colour = "black"
 # Only supported on Linux.
 #thread_text = {colour = "green"}
+# Text styling for process names and commands in containers; only used when processes.highlight_containers is enabled.
+#container_text = {colour = "light cyan"}
 # One of "pipe", "block", or "square".
 #bar_type = "pipe"
 

@@ -1300,6 +1300,13 @@
             "null"
           ]
         },
+        "highlight_containers": {
+          "description": "Highlight process names and commands for processes in containers.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "process_command": {
           "description": "Shows the full command name instead of the process name by default.",
           "type": [
@@ -1789,6 +1796,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/ColourStr"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "container_text": {
+          "description": "Text styling for process names and commands that belong to a container.\nOnly usable on Linux at the moment.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextStyleConfig"
             },
             {
               "type": "null"

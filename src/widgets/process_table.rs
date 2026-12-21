@@ -270,6 +270,8 @@ pub struct ProcWidgetState {
     pub force_rerender: bool,
     pub force_update_data: bool,
     #[cfg(target_os = "linux")]
+    pub(crate) highlight_containers: bool,
+    #[cfg(target_os = "linux")]
     pub hide_k_threads: bool,
 }
 
@@ -593,6 +595,8 @@ impl ProcWidgetState {
             mode,
             force_rerender: true,
             force_update_data: false,
+            #[cfg(target_os = "linux")]
+            highlight_containers: config.highlight_containers,
             default_sort_index,
             default_sort_order,
             #[cfg(target_os = "linux")]
@@ -2208,6 +2212,45 @@ mod test {
 
         assert_eq!(user_of(1), &MergedValue::One(Some("root".into())));
         assert_eq!(user_of(3), &MergedValue::Many(3));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_grouping_and_containers() {
+        fn container_proc(
+            pid: Pid, name: &str, container_type: Option<&'static str>,
+        ) -> (Pid, ProcessHarvest) {
+            (
+                pid,
+                ProcessHarvest {
+                    pid,
+                    name: name.into(),
+                    container_type,
+                    ..Default::default()
+                },
+            )
+        }
+
+        let init_columns = [
+            ProcWidgetColumn::PidOrCount,
+            ProcWidgetColumn::ProcNameOrCommand,
+        ];
+        let mut state = init_default_state(&init_columns);
+        state.mode = ProcWidgetMode::Grouped;
+
+        let process_harvest = BTreeMap::from([
+            container_proc(1, "all-containerized", Some("Docker")),
+            container_proc(2, "all-containerized", Some("Podman")),
+            container_proc(3, "partly-containerized", Some("Docker")),
+            container_proc(4, "partly-containerized", None),
+        ]);
+
+        let grouped = state.get_normal_data(&process_harvest);
+        let highlighted = grouped.iter().find(|process| process.pid == 1).unwrap();
+        let partly_containerized = grouped.iter().find(|process| process.pid == 3).unwrap();
+
+        assert_eq!(highlighted.container_type, MergedValue::Many(2));
+        assert_eq!(partly_containerized.container_type, MergedValue::Many(2));
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]

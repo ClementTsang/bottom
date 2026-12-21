@@ -257,7 +257,11 @@ All units are case-insensitive.
 | `GiB`    | Gibibytes   |
 | `TiB`    | Tebibytes   |
 
-### Container column (Linux)
+### Container tracking (Linux)
+
+Bottom offers two ways to track whether a process is running under a container.
+
+#### Container column
 
 On Linux, you can enable the container column to see whether a process is spawned from within a container:
 
@@ -278,6 +282,14 @@ if it has labels for one of the following:
 
 If there are multiple labels, we'll generally take the first one; if there is not one or something that
 is not recognized, it'll just be `"N/A"`.
+
+#### Container entry highlighting
+
+On Linux, set `processes.highlight_containers = true` to highlight the Name/Command cells for processes that
+are running under a supported container type. To customize the colour, set the `container_text` style under
+`[styles.widgets]`.
+
+In grouped mode, a row is highlighted only if at least one process in the group is being run under a container.
 
 ## Key bindings
 
