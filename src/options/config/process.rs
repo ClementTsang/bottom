@@ -36,6 +36,10 @@ pub(crate) struct ProcessesConfig {
     /// Whether to get process child threads.
     pub get_threads: Option<bool>,
 
+    /// Highlight process names and commands for processes in containers.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub highlight_containers: Option<bool>,
+
     /// Hide kernel threads from being shown. Linux only.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub hide_k_threads: Option<bool>,

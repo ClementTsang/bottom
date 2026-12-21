@@ -92,6 +92,15 @@ impl Painter {
                 selection_state: SelectionState::new(app_state.is_expanded, is_on_widget),
             };
 
+            #[cfg(target_os = "linux")]
+            proc_widget_state.table.draw_with_state(
+                f,
+                &draw_info,
+                app_state.widget_map.get_mut(&widget_id),
+                self,
+                &proc_widget_state.highlight_containers,
+            );
+            #[cfg(not(target_os = "linux"))]
             proc_widget_state.table.draw(
                 f,
                 &draw_info,

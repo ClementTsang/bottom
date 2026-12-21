@@ -31,6 +31,10 @@ pub(crate) struct WidgetStyle {
     /// on Linux at the moment.
     pub(crate) thread_text: Option<TextStyleConfig>,
 
+    /// Text styling for process names and commands that belong to a container.
+    /// Only usable on Linux at the moment.
+    pub(crate) container_text: Option<TextStyleConfig>,
+
     /// Widget borders type.
     pub(crate) widget_border_type: Option<WidgetBorderType>,
 

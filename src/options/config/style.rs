@@ -201,6 +201,8 @@ pub struct Styles {
     pub(crate) disabled_text_style: Style,
     #[cfg(target_os = "linux")]
     pub(crate) thread_text_style: Style,
+    #[cfg(target_os = "linux")]
+    pub(crate) container_text_style: Style,
     pub(crate) border_type: BorderType,
     pub(crate) bar_type: BarType,
 }
@@ -455,6 +457,7 @@ impl Styles {
         #[cfg(target_os = "linux")]
         {
             set_style!(self.thread_text_style, config.widgets, thread_text);
+            set_style!(self.container_text_style, config.widgets, container_text);
         }
 
         // Widget borders

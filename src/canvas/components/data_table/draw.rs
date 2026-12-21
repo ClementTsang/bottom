@@ -7,6 +7,7 @@ use concat_string::concat_string;
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
+    style::Style,
     symbols::line,
     text::{Line, Span, Text},
     widgets::{Block, Cell, Padding, Row, Table},
@@ -14,7 +15,7 @@ use ratatui::{
 
 use super::{
     CalculateColumnWidths, ColumnHeader, ColumnWidthBounds, DataTable, DataTableColumn, DataToCell,
-    SortType,
+    DataToCellWithState, SortType,
 };
 use crate::{
     app::layout_manager::BottomWidget,
@@ -143,6 +144,37 @@ where
         &mut self, f: &mut Frame<'_>, draw_info: &DrawInfo, widget: Option<&mut BottomWidget>,
         painter: &Painter,
     ) {
+        self.draw_inner(
+            f,
+            draw_info,
+            widget,
+            painter,
+            |data_row, column, painter| data_row.style_cell(column, painter),
+        );
+    }
+
+    /// Draws the table with additional state for cell styling. A bit of a hack but eh.
+    pub fn draw_with_state<State>(
+        &mut self, f: &mut Frame<'_>, draw_info: &DrawInfo, widget: Option<&mut BottomWidget>,
+        painter: &Painter, state: &State,
+    ) where
+        DataType: DataToCellWithState<H, State>,
+    {
+        self.draw_inner(
+            f,
+            draw_info,
+            widget,
+            painter,
+            |data_row, column, painter| data_row.style_cell_with_state(column, painter, state),
+        );
+    }
+
+    fn draw_inner<F>(
+        &mut self, f: &mut Frame<'_>, draw_info: &DrawInfo, widget: Option<&mut BottomWidget>,
+        painter: &Painter, mut style_cell: F,
+    ) where
+        F: FnMut(&DataType, &H, &Painter) -> Option<Style>,
+    {
         let draw_loc = draw_info.loc;
         let margined_draw_loc = Layout::default()
             .constraints([Constraint::Percentage(100)])
@@ -243,7 +275,7 @@ where
                                         let content = truncate_to_text(&content, width.get());
 
                                         if let Some(style) =
-                                            data_row.style_cell(column.inner(), painter)
+                                            style_cell(data_row, column.inner(), painter)
                                         {
                                             Cell::new(content).style(style)
                                         } else {
