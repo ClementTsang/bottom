@@ -42,6 +42,7 @@ That said, these are more guidelines rather than hard rules, though the project 
 - [#2364](https://github.com/ClementTsang/bottom/pull/2364): Add improved CPU legend location options.
 - [#2368](https://github.com/ClementTsang/bottom/pull/2368): Make CPU legend sortable.
 - [#2369](https://github.com/ClementTsang/bottom/pull/2369): Add a column for the container type of a process for the process widget.
+- [#2376](https://github.com/ClementTsang/bottom/pull/2376): Add option to use a different colour for containerized processes.
 
 ### Changes
 
