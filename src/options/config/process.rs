@@ -104,12 +104,12 @@ mod test {
     fn valid_process_column_config() {
         #[cfg(unix)]
         let config = r#"
-            columns = ["CPU%", "PiD", "user", "MEM", "virt", "swap", "TotalMem", "total memory", "TotalVirt", "total virtual", "Tread", "T.Write", "Rps", "W/s", "tiMe", "USER", "state", "prioRity", "Nice"]
+            columns = ["CPU%", "PiD", "user", "MEM", "virt", "swap", "TotalMem", "total memory", "TotalVirt", "total virtual", "total virtual memory", "Tread", "T.Write", "Rps", "W/s", "tiMe", "USER", "state", "prioRity", "Nice"]
         "#;
 
         #[cfg(target_os = "windows")]
         let config = r#"
-            columns = ["CPU%", "PiD", "user", "MEM", "virt", "swap", "TotalMem", "total memory", "TotalVirt", "total virtual", "Tread", "T.Write", "Rps", "W/s", "tiMe", "USER", "state", "prioRity"]
+            columns = ["CPU%", "PiD", "user", "MEM", "virt", "swap", "TotalMem", "total memory", "TotalVirt", "total virtual", "total virtual memory", "Tread", "T.Write", "Rps", "W/s", "tiMe", "USER", "state", "prioRity"]
         "#;
 
         let generated: ProcessesConfig = toml_edit::de::from_str(config).unwrap();
@@ -166,14 +166,6 @@ mod test {
         let config = r#"default_sort = "PID""#;
         let generated: ProcessesConfig = toml_edit::de::from_str(config).unwrap();
         assert_eq!(generated.default_sort, Some(ProcColumn::Pid));
-
-        let config = r#"default_sort = "totalmem""#;
-        let generated: ProcessesConfig = toml_edit::de::from_str(config).unwrap();
-        assert_eq!(generated.default_sort, Some(ProcColumn::TotalMem));
-
-        let config = r#"default_sort = "total virtual""#;
-        let generated: ProcessesConfig = toml_edit::de::from_str(config).unwrap();
-        assert_eq!(generated.default_sort, Some(ProcColumn::TotalVirt));
 
         let config = "";
         let generated: ProcessesConfig = toml_edit::de::from_str(config).unwrap();

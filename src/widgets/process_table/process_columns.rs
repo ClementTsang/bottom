@@ -71,7 +71,12 @@ impl ProcColumn {
             ProcColumn::VirtualMem => &["Virt", "Virtual", "VirtMem", "Virtual Memory"],
             ProcColumn::Swap => &["Swap"],
             ProcColumn::TotalMem => &["TotalMem", "Total Mem", "Total Memory"],
-            ProcColumn::TotalVirt => &["TotalVirt", "Total Virt", "Total Virtual"],
+            ProcColumn::TotalVirt => &[
+                "TotalVirt",
+                "Total Virt",
+                "Total Virtual",
+                "Total Virtual Memory",
+            ],
             ProcColumn::ReadPerSecond => &["R/s", "Read", "Rps"],
             ProcColumn::WritePerSecond => &["W/s", "Write", "Wps"],
             ProcColumn::TotalRead => &["T.Read", "TRead", "Total Read"],
@@ -323,7 +328,9 @@ impl ProcColumn {
             "virt" | "virtual" | "virtmem" | "virtual memory" => Some(ProcColumn::VirtualMem),
             "swap" => Some(ProcColumn::Swap),
             "totalmem" | "total mem" | "total memory" => Some(ProcColumn::TotalMem),
-            "totalvirt" | "total virt" | "total virtual" => Some(ProcColumn::TotalVirt),
+            "totalvirt" | "total virt" | "total virtual" | "total virtual memory" => {
+                Some(ProcColumn::TotalVirt)
+            }
             "pid" => Some(ProcColumn::Pid),
             "count" => Some(ProcColumn::Count),
             "name" => Some(ProcColumn::Name),
