@@ -248,8 +248,10 @@ pub struct ProcWidgetData {
     pub ppid: Option<Pid>,
     pub id: Id,
     pub cpu_usage_percent: f32,
+    // TODO: Store both, we need this anyway for showing mem + percent at the same time :/
     pub mem_usage: MemUsage,
-    pub virtual_mem: u64,
+    pub mem_usage_bytes: Bytes,
+    pub virtual_mem: Bytes,
     pub swap_bytes: Option<Bytes>,
     #[cfg(target_os = "linux")]
     pub pss_bytes: Option<Bytes>,
@@ -310,6 +312,7 @@ impl ProcWidgetData {
             id,
             cpu_usage_percent: process.cpu_usage_percent,
             mem_usage,
+            mem_usage_bytes: process.mem_usage,
             virtual_mem: process.virtual_mem,
             swap_bytes: process.swap_bytes,
             #[cfg(target_os = "linux")]
@@ -361,9 +364,19 @@ impl ProcWidgetData {
         self
     }
 
+    pub(crate) fn total_mem_bytes(&self) -> Bytes {
+        self.mem_usage_bytes + self.swap_bytes.unwrap_or_default()
+    }
+
+    pub(crate) fn total_virt_bytes(&self) -> Bytes {
+        self.total_mem_bytes() + self.virtual_mem
+    }
+
     pub fn add(&mut self, other: &Self) {
         self.cpu_usage_percent += other.cpu_usage_percent;
         self.mem_usage = self.mem_usage + other.mem_usage;
+        self.mem_usage_bytes += other.mem_usage_bytes;
+        self.virtual_mem += other.virtual_mem;
         self.rps += other.rps;
         self.wps += other.wps;
         self.total_read += other.total_read;
@@ -432,16 +445,6 @@ impl ProcWidgetData {
                 .swap_bytes
                 .map(binary_byte_string)
                 .unwrap_or_else(|| "N/A".to_string()),
-            #[cfg(target_os = "linux")]
-            ProcColumn::Pss => self
-                .pss_bytes
-                .map(binary_byte_string)
-                .unwrap_or_else(|| "N/A".to_string()),
-            #[cfg(target_os = "linux")]
-            ProcColumn::Private => self
-                .private_bytes
-                .map(binary_byte_string)
-                .unwrap_or_else(|| "N/A".to_string()),
             ProcColumn::Pid => self.pid.to_string(),
             ProcColumn::Count => self.num_similar.to_string(),
             ProcColumn::Name | ProcColumn::Command => self.id.to_prefixed_string(),
@@ -466,8 +469,20 @@ impl ProcWidgetData {
                 .num_threads
                 .map(|n| n.to_string())
                 .unwrap_or_else(|| "N/A".to_string()),
+            ProcColumn::TotalMem => binary_byte_string(self.total_mem_bytes()),
+            ProcColumn::TotalVirt => binary_byte_string(self.total_virt_bytes()),
             #[cfg(target_os = "linux")]
             ProcColumn::Container => self.container_type_string(),
+            #[cfg(target_os = "linux")]
+            ProcColumn::Pss => self
+                .pss_bytes
+                .map(binary_byte_string)
+                .unwrap_or_else(|| "N/A".to_string()),
+            #[cfg(target_os = "linux")]
+            ProcColumn::Private => self
+                .private_bytes
+                .map(binary_byte_string)
+                .unwrap_or_else(|| "N/A".to_string()),
         }
     }
 }
@@ -488,18 +503,6 @@ impl DataToCell<ProcColumn> for ProcWidgetData {
             ProcColumn::VirtualMem => binary_byte_string(self.virtual_mem).into(),
             ProcColumn::Swap => self
                 .swap_bytes
-                .map(binary_byte_string)
-                .unwrap_or_else(|| "N/A".to_string())
-                .into(),
-            #[cfg(target_os = "linux")]
-            ProcColumn::Pss => self
-                .pss_bytes
-                .map(binary_byte_string)
-                .unwrap_or_else(|| "N/A".to_string())
-                .into(),
-            #[cfg(target_os = "linux")]
-            ProcColumn::Private => self
-                .private_bytes
                 .map(binary_byte_string)
                 .unwrap_or_else(|| "N/A".to_string())
                 .into(),
@@ -536,8 +539,22 @@ impl DataToCell<ProcColumn> for ProcWidgetData {
                 .map(|n| n.to_string())
                 .unwrap_or_else(|| "N/A".to_string())
                 .into(),
+            ProcColumn::TotalMem => binary_byte_string(self.total_mem_bytes()).into(),
+            ProcColumn::TotalVirt => binary_byte_string(self.total_virt_bytes()).into(),
             #[cfg(target_os = "linux")]
             ProcColumn::Container => self.container_type_string().into(),
+            #[cfg(target_os = "linux")]
+            ProcColumn::Pss => self
+                .pss_bytes
+                .map(binary_byte_string)
+                .unwrap_or_else(|| "N/A".to_string())
+                .into(),
+            #[cfg(target_os = "linux")]
+            ProcColumn::Private => self
+                .private_bytes
+                .map(binary_byte_string)
+                .unwrap_or_else(|| "N/A".to_string())
+                .into(),
         })
     }
 

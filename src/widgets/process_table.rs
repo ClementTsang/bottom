@@ -149,10 +149,6 @@ fn make_column(column: ProcColumn) -> SortColumn<ProcColumn> {
         MemPercent => SortColumn::new(MemPercent).default_descending(),
         VirtualMem => SortColumn::new(VirtualMem).default_descending(),
         Swap => SortColumn::new(Swap).default_descending(),
-        #[cfg(target_os = "linux")]
-        Pss => SortColumn::new(Pss).default_descending(),
-        #[cfg(target_os = "linux")]
-        Private => SortColumn::new(Private).default_descending(),
         Pid => SortColumn::new(Pid),
         Count => SortColumn::new(Count),
         Name => SortColumn::soft(Name, Some(0.3)),
@@ -188,8 +184,14 @@ fn make_column(column: ProcColumn) -> SortColumn<ProcColumn> {
         GpuUtilPercent => SortColumn::new(GpuUtilPercent).default_descending(),
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         Threads => SortColumn::new(Threads).default_descending(),
+        TotalMem => SortColumn::new(TotalMem).default_descending(),
+        TotalVirt => SortColumn::new(TotalVirt).default_descending(),
         #[cfg(target_os = "linux")]
         Container => SortColumn::soft(Container, Some(0.1)),
+        #[cfg(target_os = "linux")]
+        Pss => SortColumn::new(Pss).default_descending(),
+        #[cfg(target_os = "linux")]
+        Private => SortColumn::new(Private).default_descending(),
     }
 }
 
@@ -214,10 +216,6 @@ pub enum ProcWidgetColumn {
     Mem,
     VirtualMem,
     Swap,
-    #[cfg(target_os = "linux")]
-    Pss,
-    #[cfg(target_os = "linux")]
-    Private,
     ReadPerSecond,
     WritePerSecond,
     TotalRead,
@@ -239,8 +237,14 @@ pub enum ProcWidgetColumn {
     GpuUtil,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     Threads,
+    TotalMem,
+    TotalVirt,
     #[cfg(target_os = "linux")]
     Container,
+    #[cfg(target_os = "linux")]
+    Pss,
+    #[cfg(target_os = "linux")]
+    Private,
 }
 
 // This is temporary. Switch back to `ProcColumn` later!
@@ -447,10 +451,6 @@ impl ProcWidgetState {
                             }
                             ProcWidgetColumn::VirtualMem => VirtualMem,
                             ProcWidgetColumn::Swap => Swap,
-                            #[cfg(target_os = "linux")]
-                            ProcWidgetColumn::Pss => Pss,
-                            #[cfg(target_os = "linux")]
-                            ProcWidgetColumn::Private => Private,
                             ProcWidgetColumn::ReadPerSecond => ReadPerSecond,
                             ProcWidgetColumn::WritePerSecond => WritePerSecond,
                             ProcWidgetColumn::TotalRead => TotalRead,
@@ -478,8 +478,14 @@ impl ProcWidgetState {
                             ProcWidgetColumn::GpuUtil => GpuUtilPercent,
                             #[cfg(any(target_os = "linux", target_os = "macos"))]
                             ProcWidgetColumn::Threads => Threads,
+                            ProcWidgetColumn::TotalMem => TotalMem,
+                            ProcWidgetColumn::TotalVirt => TotalVirt,
                             #[cfg(target_os = "linux")]
                             ProcWidgetColumn::Container => Container,
+                            #[cfg(target_os = "linux")]
+                            ProcWidgetColumn::Pss => Pss,
+                            #[cfg(target_os = "linux")]
+                            ProcWidgetColumn::Private => Private,
                         };
 
                         make_column(col)
@@ -519,10 +525,6 @@ impl ProcWidgetState {
                     MemValue | MemPercent => ProcWidgetColumn::Mem,
                     VirtualMem => ProcWidgetColumn::VirtualMem,
                     Swap => ProcWidgetColumn::Swap,
-                    #[cfg(target_os = "linux")]
-                    Pss => ProcWidgetColumn::Pss,
-                    #[cfg(target_os = "linux")]
-                    Private => ProcWidgetColumn::Private,
                     Pid | Count => ProcWidgetColumn::PidOrCount,
                     Name | Command => ProcWidgetColumn::ProcNameOrCommand,
                     ReadPerSecond => ProcWidgetColumn::ReadPerSecond,
@@ -546,8 +548,14 @@ impl ProcWidgetState {
                     GpuUtilPercent => ProcWidgetColumn::GpuUtil,
                     #[cfg(any(target_os = "linux", target_os = "macos"))]
                     Threads => ProcWidgetColumn::Threads,
+                    TotalMem => ProcWidgetColumn::TotalMem,
+                    TotalVirt => ProcWidgetColumn::TotalVirt,
                     #[cfg(target_os = "linux")]
                     Container => ProcWidgetColumn::Container,
+                    #[cfg(target_os = "linux")]
+                    Pss => ProcWidgetColumn::Pss,
+                    #[cfg(target_os = "linux")]
+                    Private => ProcWidgetColumn::Private,
                 }
             })
             .collect::<IndexSet<_>>();
@@ -1384,6 +1392,7 @@ mod test {
             id: "A".into(),
             cpu_usage_percent: 0.0,
             mem_usage: MemUsage::Percent(1.1),
+            mem_usage_bytes: 100,
             virtual_mem: 100,
             swap_bytes: Some(100),
             #[cfg(target_os = "linux")]

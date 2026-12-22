@@ -31,7 +31,7 @@ You can configure which columns are shown by the process widget by setting the `
 ```toml
 [processes]
 # Pick which columns you want to use in any order.
-columns = ["cpu%", "mem%", "mem", "virt", "swap", "pid", "name", "command", "read", "write", "tread", "twrite", "state", "user", "uid", "gid", "group", "time", "priority", "gmem", "gmem%", "gpu%", "count", "container", "pss", "private"]
+columns = ["cpu%", "mem%", "mem", "virt", "swap", "pid", "name", "command", "read", "write", "tread", "twrite", "state", "user", "uid", "gid", "group", "time", "priority", "gmem", "gmem%", "gpu%", "count", "container", "totalmem", "totalvirt", "pss", "private"]
 ```
 
 By default, the following columns are used:

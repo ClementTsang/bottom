@@ -23,10 +23,6 @@ pub enum ProcColumn {
     MemPercent,
     VirtualMem,
     Swap,
-    #[cfg(target_os = "linux")]
-    Pss,
-    #[cfg(target_os = "linux")]
-    Private,
     Pid,
     Count,
     Name,
@@ -54,8 +50,14 @@ pub enum ProcColumn {
     GpuUtilPercent,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     Threads,
+    TotalMem,
+    TotalVirt,
     #[cfg(target_os = "linux")]
     Container,
+    #[cfg(target_os = "linux")]
+    Pss,
+    #[cfg(target_os = "linux")]
+    Private,
 }
 
 impl ProcColumn {
@@ -72,10 +74,6 @@ impl ProcColumn {
             ProcColumn::MemValue | ProcColumn::MemPercent => &["Mem", "Mem%", "Memory", "Memory%"],
             ProcColumn::VirtualMem => &["Virt", "Virtual", "VirtMem", "Virtual Memory"],
             ProcColumn::Swap => &["Swap"],
-            #[cfg(target_os = "linux")]
-            ProcColumn::Pss => &["PSS"],
-            #[cfg(target_os = "linux")]
-            ProcColumn::Private => &["Private"],
             ProcColumn::ReadPerSecond => &["R/s", "Read", "Rps"],
             ProcColumn::WritePerSecond => &["W/s", "Write", "Wps"],
             ProcColumn::TotalRead => &["T.Read", "TRead", "Total Read"],
@@ -88,6 +86,9 @@ impl ProcColumn {
             #[cfg(unix)]
             ProcColumn::Group => &["Group"],
             ProcColumn::Time => &["Time"],
+            #[cfg(unix)]
+            ProcColumn::Nice => &["Nice"],
+            ProcColumn::Priority => &["Priority"],
             #[cfg(feature = "gpu")]
             // TODO: Change this
             ProcColumn::GpuMemValue | ProcColumn::GpuMemPercent => &["GMem", "GMem%"],
@@ -95,11 +96,19 @@ impl ProcColumn {
             ProcColumn::GpuUtilPercent => &["GPU%"],
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             ProcColumn::Threads => &["Threads"],
+            ProcColumn::TotalMem => &["TotalMem", "Total Mem", "Total Memory"],
+            ProcColumn::TotalVirt => &[
+                "TotalVirt",
+                "Total Virt",
+                "Total Virtual",
+                "Total Virtual Memory",
+            ],
             #[cfg(target_os = "linux")]
             ProcColumn::Container => &["Container", "Container Type"],
-            #[cfg(unix)]
-            ProcColumn::Nice => &["Nice"],
-            ProcColumn::Priority => &["Priority"],
+            #[cfg(target_os = "linux")]
+            ProcColumn::Pss => &["PSS"],
+            #[cfg(target_os = "linux")]
+            ProcColumn::Private => &["Private"],
         }
     }
 }
@@ -112,10 +121,6 @@ impl ColumnHeader for ProcColumn {
             ProcColumn::MemPercent => "Mem%",
             ProcColumn::VirtualMem => "Virt",
             ProcColumn::Swap => "Swap",
-            #[cfg(target_os = "linux")]
-            ProcColumn::Pss => "PSS",
-            #[cfg(target_os = "linux")]
-            ProcColumn::Private => "Private",
             ProcColumn::Pid => "PID",
             ProcColumn::Count => "Count",
             ProcColumn::Name => "Name",
@@ -143,8 +148,14 @@ impl ColumnHeader for ProcColumn {
             ProcColumn::GpuUtilPercent => "GPU%",
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             ProcColumn::Threads => "Threads",
+            ProcColumn::TotalMem => "TotalMem",
+            ProcColumn::TotalVirt => "TotalVirt",
             #[cfg(target_os = "linux")]
             ProcColumn::Container => "Container",
+            #[cfg(target_os = "linux")]
+            ProcColumn::Pss => "PSS",
+            #[cfg(target_os = "linux")]
+            ProcColumn::Private => "Private",
         }
         .into()
     }
@@ -216,16 +227,6 @@ impl SortsRow for ProcColumn {
             }
             ProcColumn::Swap => {
                 data.sort_by(|a, b| sort_partial_fn(descending)(&a.swap_bytes, &b.swap_bytes));
-            }
-            #[cfg(target_os = "linux")]
-            ProcColumn::Pss => {
-                data.sort_by(|a, b| sort_partial_fn(descending)(&a.pss_bytes, &b.pss_bytes));
-            }
-            #[cfg(target_os = "linux")]
-            ProcColumn::Private => {
-                data.sort_by(|a, b| {
-                    sort_partial_fn(descending)(&a.private_bytes, &b.private_bytes)
-                });
             }
             ProcColumn::Pid => {
                 data.sort_by(|a, b| sort_partial_fn(descending)(a.pid, b.pid));
@@ -311,9 +312,27 @@ impl SortsRow for ProcColumn {
             ProcColumn::Threads => {
                 data.sort_by(|a, b| sort_partial_fn(descending)(&a.num_threads, &b.num_threads));
             }
+            ProcColumn::TotalMem => {
+                data.sort_by(|a, b| {
+                    sort_partial_fn(descending)(a.total_mem_bytes(), b.total_mem_bytes())
+                });
+            }
+            ProcColumn::TotalVirt => {
+                data.sort_by(|a, b| {
+                    sort_partial_fn(descending)(a.total_virt_bytes(), b.total_virt_bytes())
+                });
+            }
             #[cfg(target_os = "linux")]
             ProcColumn::Container => {
                 sort_by_name(data, descending, mode, |pd| &pd.container_type);
+            }
+            #[cfg(target_os = "linux")]
+            ProcColumn::Pss => {
+                data.sort_by(|a, b| sort_partial_fn(descending)(&a.pss_bytes, &b.pss_bytes));
+            }
+            #[cfg(target_os = "linux")]
+            ProcColumn::Private => {
+                data.sort_by(|a, b| sort_partial_fn(descending)(&a.private_bytes, &b.private_bytes))
             }
         }
     }
@@ -328,10 +347,6 @@ impl ProcColumn {
             "mem" | "mem%" | "memory" | "memory%" => Some(ProcColumn::MemPercent),
             "virt" | "virtual" | "virtmem" | "virtual memory" => Some(ProcColumn::VirtualMem),
             "swap" => Some(ProcColumn::Swap),
-            #[cfg(target_os = "linux")]
-            "pss" => Some(ProcColumn::Pss),
-            #[cfg(target_os = "linux")]
-            "private" => Some(ProcColumn::Private),
             "pid" => Some(ProcColumn::Pid),
             "count" => Some(ProcColumn::Count),
             "name" => Some(ProcColumn::Name),
@@ -357,8 +372,16 @@ impl ProcColumn {
             "gpu%" => Some(ProcColumn::GpuUtilPercent),
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             "threads" => Some(ProcColumn::Threads),
+            "totalmem" | "total mem" | "total memory" => Some(ProcColumn::TotalMem),
+            "totalvirt" | "total virt" | "total virtual" | "total virtual memory" => {
+                Some(ProcColumn::TotalVirt)
+            }
             #[cfg(target_os = "linux")]
             "container" | "container type" => Some(ProcColumn::Container),
+            #[cfg(target_os = "linux")]
+            "pss" => Some(ProcColumn::Pss),
+            #[cfg(target_os = "linux")]
+            "private" => Some(ProcColumn::Private),
             _ => None,
         }
     }
@@ -384,10 +407,6 @@ impl From<&ProcColumn> for ProcWidgetColumn {
             ProcColumn::MemPercent | ProcColumn::MemValue => ProcWidgetColumn::Mem,
             ProcColumn::VirtualMem => ProcWidgetColumn::VirtualMem,
             ProcColumn::Swap => ProcWidgetColumn::Swap,
-            #[cfg(target_os = "linux")]
-            ProcColumn::Pss => ProcWidgetColumn::Pss,
-            #[cfg(target_os = "linux")]
-            ProcColumn::Private => ProcWidgetColumn::Private,
             ProcColumn::ReadPerSecond => ProcWidgetColumn::ReadPerSecond,
             ProcColumn::WritePerSecond => ProcWidgetColumn::WritePerSecond,
             ProcColumn::TotalRead => ProcWidgetColumn::TotalRead,
@@ -409,8 +428,14 @@ impl From<&ProcColumn> for ProcWidgetColumn {
             ProcColumn::GpuUtilPercent => ProcWidgetColumn::GpuUtil,
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             ProcColumn::Threads => ProcWidgetColumn::Threads,
+            ProcColumn::TotalMem => ProcWidgetColumn::TotalMem,
+            ProcColumn::TotalVirt => ProcWidgetColumn::TotalVirt,
             #[cfg(target_os = "linux")]
             ProcColumn::Container => ProcWidgetColumn::Container,
+            #[cfg(target_os = "linux")]
+            ProcColumn::Pss => ProcWidgetColumn::Pss,
+            #[cfg(target_os = "linux")]
+            ProcColumn::Private => ProcWidgetColumn::Private,
         }
     }
 }
