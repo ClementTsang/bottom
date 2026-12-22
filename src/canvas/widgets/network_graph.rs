@@ -311,7 +311,7 @@ impl Painter {
         f.render_widget(
             Table::new(
                 total_network,
-                (std::iter::repeat_n(column_width, num_columns))
+                std::iter::repeat_n(column_width, num_columns)
                     .map(Constraint::Length)
                     .collect::<Vec<_>>(),
             )
