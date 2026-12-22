@@ -478,13 +478,18 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
                 .as_ref()
                 .is_some_and(|columns| columns.contains(&ProcWidgetColumn::Swap)),
         );
+
     #[cfg(target_os = "linux")]
-    let process_data_request_kind = process_data_request_kind.with_container_type(
-        highlight_containers
-            || proc_columns
-                .as_ref()
-                .is_some_and(|columns| columns.contains(&ProcWidgetColumn::Container)),
-    );
+    let process_data_request_kind = process_data_request_kind
+        .with_container_type(
+            highlight_containers
+                || proc_columns
+                    .as_ref()
+                    .is_some_and(|columns| columns.contains(&ProcWidgetColumn::Container)),
+        )
+        .with_smaps(proc_columns.as_ref().is_some_and(|columns| {
+            columns.contains(&ProcWidgetColumn::Pss) || columns.contains(&ProcWidgetColumn::Private)
+        }));
 
     // TODO: Can probably just reuse the options struct.
     let app_config_fields = AppConfigFields {

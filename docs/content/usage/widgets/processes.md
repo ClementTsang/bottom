@@ -53,8 +53,6 @@ with optional features:
 | Mem%      | `mem%`                | Memory usage as a percentage                       |                                                           |
 | Virt      | `virt`                | Virtual memory usage                               |                                                           |
 | Swap      | `swap`                | Swap usage                                         |                                                           |
-| TotalMem  | `totalmem`            | Memory + swap usage as a value                     |                                                           |
-| TotalVirt | `totalvirt`           | Sum of memory, swap, and virtual memory as a value |                                                           |
 | PID       | `pid`                 | Process ID                                         |                                                           |
 | Count     | `count`               | Number of processes in a grouped entry             | Only available when [grouping](#grouping) processes       |
 | Name      | `name`                | Process name                                       |                                                           |
@@ -75,7 +73,11 @@ with optional features:
 | GMem%     | `gmem%`               | GPU memory usage as a percentage                   | GPU feature must be enabled at build-time                 |
 | GPU%      | `gpu%`                | GPU utilization                                    | GPU feature must be enabled at build-time                 |
 | Threads   | `threads`             | Number of process threads                          | Linux and macOS only                                      |
+| TotalMem  | `totalmem`            | Memory + swap usage as a value                     |                                                           |
+| TotalVirt | `totalvirt`           | Sum of memory, swap, and virtual memory as a value |                                                           |
 | Container | `container`           | Whether the process is running under a container   | Linux only                                                |
+| PSS       | `pss`                 | Proportional set size                              | Linux only                                                |
+| Private   | `private`             | Private memory (clean + dirty)                     | Linux only                                                |
 
 Memory columns can be toggled between values and percentages with ++"%"++.
 

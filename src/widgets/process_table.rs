@@ -149,8 +149,6 @@ fn make_column(column: ProcColumn) -> SortColumn<ProcColumn> {
         MemPercent => SortColumn::new(MemPercent).default_descending(),
         VirtualMem => SortColumn::new(VirtualMem).default_descending(),
         Swap => SortColumn::new(Swap).default_descending(),
-        TotalMem => SortColumn::new(TotalMem).default_descending(),
-        TotalVirt => SortColumn::new(TotalVirt).default_descending(),
         Pid => SortColumn::new(Pid),
         Count => SortColumn::new(Count),
         Name => SortColumn::soft(Name, Some(0.3)),
@@ -186,8 +184,14 @@ fn make_column(column: ProcColumn) -> SortColumn<ProcColumn> {
         GpuUtilPercent => SortColumn::new(GpuUtilPercent).default_descending(),
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         Threads => SortColumn::new(Threads).default_descending(),
+        TotalMem => SortColumn::new(TotalMem).default_descending(),
+        TotalVirt => SortColumn::new(TotalVirt).default_descending(),
         #[cfg(target_os = "linux")]
         Container => SortColumn::soft(Container, Some(0.1)),
+        #[cfg(target_os = "linux")]
+        Pss => SortColumn::new(Pss).default_descending(),
+        #[cfg(target_os = "linux")]
+        Private => SortColumn::new(Private).default_descending(),
     }
 }
 
@@ -212,8 +216,6 @@ pub enum ProcWidgetColumn {
     Mem,
     VirtualMem,
     Swap,
-    TotalMem,
-    TotalVirt,
     ReadPerSecond,
     WritePerSecond,
     TotalRead,
@@ -235,8 +237,14 @@ pub enum ProcWidgetColumn {
     GpuUtil,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     Threads,
+    TotalMem,
+    TotalVirt,
     #[cfg(target_os = "linux")]
     Container,
+    #[cfg(target_os = "linux")]
+    Pss,
+    #[cfg(target_os = "linux")]
+    Private,
 }
 
 // This is temporary. Switch back to `ProcColumn` later!
@@ -443,8 +451,6 @@ impl ProcWidgetState {
                             }
                             ProcWidgetColumn::VirtualMem => VirtualMem,
                             ProcWidgetColumn::Swap => Swap,
-                            ProcWidgetColumn::TotalMem => TotalMem,
-                            ProcWidgetColumn::TotalVirt => TotalVirt,
                             ProcWidgetColumn::ReadPerSecond => ReadPerSecond,
                             ProcWidgetColumn::WritePerSecond => WritePerSecond,
                             ProcWidgetColumn::TotalRead => TotalRead,
@@ -472,8 +478,14 @@ impl ProcWidgetState {
                             ProcWidgetColumn::GpuUtil => GpuUtilPercent,
                             #[cfg(any(target_os = "linux", target_os = "macos"))]
                             ProcWidgetColumn::Threads => Threads,
+                            ProcWidgetColumn::TotalMem => TotalMem,
+                            ProcWidgetColumn::TotalVirt => TotalVirt,
                             #[cfg(target_os = "linux")]
                             ProcWidgetColumn::Container => Container,
+                            #[cfg(target_os = "linux")]
+                            ProcWidgetColumn::Pss => Pss,
+                            #[cfg(target_os = "linux")]
+                            ProcWidgetColumn::Private => Private,
                         };
 
                         make_column(col)
@@ -513,8 +525,6 @@ impl ProcWidgetState {
                     MemValue | MemPercent => ProcWidgetColumn::Mem,
                     VirtualMem => ProcWidgetColumn::VirtualMem,
                     Swap => ProcWidgetColumn::Swap,
-                    TotalMem => ProcWidgetColumn::TotalMem,
-                    TotalVirt => ProcWidgetColumn::TotalVirt,
                     Pid | Count => ProcWidgetColumn::PidOrCount,
                     Name | Command => ProcWidgetColumn::ProcNameOrCommand,
                     ReadPerSecond => ProcWidgetColumn::ReadPerSecond,
@@ -538,8 +548,14 @@ impl ProcWidgetState {
                     GpuUtilPercent => ProcWidgetColumn::GpuUtil,
                     #[cfg(any(target_os = "linux", target_os = "macos"))]
                     Threads => ProcWidgetColumn::Threads,
+                    TotalMem => ProcWidgetColumn::TotalMem,
+                    TotalVirt => ProcWidgetColumn::TotalVirt,
                     #[cfg(target_os = "linux")]
                     Container => ProcWidgetColumn::Container,
+                    #[cfg(target_os = "linux")]
+                    Pss => ProcWidgetColumn::Pss,
+                    #[cfg(target_os = "linux")]
+                    Private => ProcWidgetColumn::Private,
                 }
             })
             .collect::<IndexSet<_>>();
@@ -999,6 +1015,21 @@ impl ProcWidgetState {
                         (None, None) => None,
                     };
 
+                    #[cfg(target_os = "linux")]
+                    {
+                        pwd.pss_bytes = match (pwd.pss_bytes, process.pss_bytes) {
+                            (Some(a), Some(b)) => Some(a + b),
+                            (Some(a), None) | (None, Some(a)) => Some(a),
+                            (None, None) => None,
+                        };
+
+                        pwd.private_bytes = match (pwd.private_bytes, process.private_bytes) {
+                            (Some(a), Some(b)) => Some(a + b),
+                            (Some(a), None) | (None, Some(a)) => Some(a),
+                            (None, None) => None,
+                        };
+                    }
+
                     pwd.rps += process.read_per_sec;
                     pwd.wps += process.write_per_sec;
                     pwd.total_read += process.total_read;
@@ -1364,6 +1395,10 @@ mod test {
             mem_usage_bytes: 100,
             virtual_mem: 100,
             swap_bytes: Some(100),
+            #[cfg(target_os = "linux")]
+            pss_bytes: Some(100),
+            #[cfg(target_os = "linux")]
+            private_bytes: Some(50),
             rps: 0,
             wps: 0,
             total_read: 0,
@@ -2178,8 +2213,16 @@ mod test {
         assert!(filtered_tree_results == 1);
     }
 
+    fn try_get_pid(grouped_processes: &[ProcWidgetData], pid: Pid) -> Option<&ProcWidgetData> {
+        grouped_processes.iter().find(|proc| proc.pid == pid)
+    }
+
+    fn get_pid(grouped_processes: &[ProcWidgetData], pid: Pid) -> &ProcWidgetData {
+        try_get_pid(grouped_processes, pid).expect("pid exists")
+    }
+
     #[test]
-    fn test_grouped_merges_distinct_values() {
+    fn test_grouping_merge_column_behaviour() {
         let init_columns = [
             ProcWidgetColumn::PidOrCount,
             ProcWidgetColumn::ProcNameOrCommand,
@@ -2208,10 +2251,55 @@ mod test {
         }
 
         let grouped = state.get_normal_data(&process_harvest);
-        let user_of = |pid: Pid| &grouped.iter().find(|pwd| pwd.pid == pid).unwrap().user;
 
-        assert_eq!(user_of(1), &MergedValue::One(Some("root".into())));
-        assert_eq!(user_of(3), &MergedValue::Many(3));
+        assert_eq!(
+            get_pid(&grouped, 1).user,
+            MergedValue::One(Some("root".into()))
+        );
+        assert_eq!(get_pid(&grouped, 3).user, MergedValue::Many(3));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_grouping_pss_and_private_columns() {
+        let init_columns = [
+            ProcWidgetColumn::PidOrCount,
+            ProcWidgetColumn::ProcNameOrCommand,
+            ProcWidgetColumn::Pss,
+            ProcWidgetColumn::Private,
+        ];
+
+        let mut state = init_default_state(&init_columns);
+        state.mode = ProcWidgetMode::Grouped;
+
+        let mut process_harvest = BTreeMap::new();
+        for (pid, name, pss_bytes, private_bytes) in [
+            (1, "a", Some(100), Some(40)),
+            (2, "a", Some(200), Some(60)),
+            (3, "b", Some(300), Some(70)),
+            (4, "b", None, Some(80)),
+            (5, "b", Some(100), None),
+        ] {
+            process_harvest.insert(
+                pid,
+                ProcessHarvest {
+                    pid,
+                    name: name.into(),
+                    pss_bytes,
+                    private_bytes,
+                    ..Default::default()
+                },
+            );
+        }
+
+        let grouped = state.get_normal_data(&process_harvest);
+        let complete_group = get_pid(&grouped, 1);
+        let partial_group = get_pid(&grouped, 3);
+
+        assert_eq!(complete_group.pss_bytes, Some(300));
+        assert_eq!(complete_group.private_bytes, Some(100));
+        assert_eq!(partial_group.pss_bytes, Some(400));
+        assert_eq!(partial_group.private_bytes, Some(150));
     }
 
     #[cfg(target_os = "linux")]

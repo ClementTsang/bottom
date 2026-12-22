@@ -63,6 +63,8 @@ pub struct ProcessDataRequestKind {
     pub(crate) get_swap: bool,
     #[cfg(target_os = "linux")]
     pub(crate) get_container_type: bool,
+    #[cfg(target_os = "linux")]
+    pub(crate) get_smaps: bool,
 }
 
 impl ProcessDataRequestKind {
@@ -79,6 +81,12 @@ impl ProcessDataRequestKind {
     #[cfg(target_os = "linux")]
     pub(crate) fn with_container_type(mut self, get_container_type: bool) -> Self {
         self.get_container_type = get_container_type;
+        self
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn with_smaps(mut self, get_smaps: bool) -> Self {
+        self.get_smaps = get_smaps;
         self
     }
 }
@@ -184,6 +192,21 @@ pub struct ProcessHarvest {
 
     /// Swapped memory.
     pub swap_bytes: Option<Bytes>,
+
+    /// Proportional Set Size (PSS) of a process. Gotten from `/proc/<PID>/smaps_rollup`.
+    ///
+    /// See <https://unix.stackexchange.com/questions/33381/getting-information-about-a-process-memory-usage-from-proc-pid-smaps>,
+    /// <https://man7.org/linux/man-pages/man5/proc_pid_smaps_rollup.5.html>, and <https://en.wikipedia.org/wiki/Proportional_set_size>
+    /// for some info on this.
+    #[cfg(target_os = "linux")]
+    pub pss_bytes: Option<Bytes>,
+
+    /// Private clean + private dirty memory from `/proc/<PID>/smaps_rollup`.
+    ///
+    /// See <https://unix.stackexchange.com/questions/33381/getting-information-about-a-process-memory-usage-from-proc-pid-smaps>
+    /// and <https://man7.org/linux/man-pages/man5/proc_pid_smaps_rollup.5.html> for some info on this.
+    #[cfg(target_os = "linux")]
+    pub private_bytes: Option<Bytes>,
 
     /// The name of the process.
     pub name: String,

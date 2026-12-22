@@ -276,6 +276,66 @@ fn get_swap_bytes(f: File, buffer: &mut String) -> anyhow::Result<u64> {
     Err(anyhow!("VmSwap field not found"))
 }
 
+/// Reads PSS and private memory in bytes from `/proc/<PID>/smaps_rollup`.
+///
+/// NB: `buffer` must be empty.
+///
+/// See the [`proc_pid_smaps_rollup(5)`](https://man7.org/linux/man-pages/man5/proc_pid_smaps_rollup.5.html)
+/// documentation for details about this file and its fields.
+fn get_smaps_bytes(f: File, buffer: &mut String) -> anyhow::Result<(u64, u64)> {
+    let mut reader = BufReader::new(f);
+    let mut pss_kib = None;
+    let mut private_clean_kib = None;
+    let mut private_dirty_kib = None;
+
+    while reader.read_line(buffer)? > 0 {
+        let mut parts = buffer.split_whitespace();
+
+        match parts.next() {
+            Some("Pss:") => {
+                pss_kib = Some(
+                    parts
+                        .next()
+                        .ok_or_else(|| anyhow!("Pss value missing"))?
+                        .parse::<u64>()?,
+                );
+            }
+            Some("Private_Clean:") => {
+                private_clean_kib = Some(
+                    parts
+                        .next()
+                        .ok_or_else(|| anyhow!("Private_Clean value missing"))?
+                        .parse::<u64>()?,
+                );
+            }
+            Some("Private_Dirty:") => {
+                private_dirty_kib = Some(
+                    parts
+                        .next()
+                        .ok_or_else(|| anyhow!("Private_Dirty value missing"))?
+                        .parse::<u64>()?,
+                );
+            }
+            _ => {}
+        }
+
+        buffer.clear();
+    }
+
+    let pss_kib = pss_kib.ok_or_else(|| anyhow!("Pss field not found"))?;
+    let private_clean_kib =
+        private_clean_kib.ok_or_else(|| anyhow!("Private_Clean field not found"))?;
+    let private_dirty_kib =
+        private_dirty_kib.ok_or_else(|| anyhow!("Private_Dirty field not found"))?;
+
+    Ok((
+        pss_kib.saturating_mul(1024),
+        private_clean_kib
+            .saturating_add(private_dirty_kib)
+            .saturating_mul(1024),
+    ))
+}
+
 fn component_starts_with(component: &str, prefix: &str) -> bool {
     component
         .get(..prefix.len())
@@ -346,6 +406,8 @@ pub(crate) struct Process {
     pub io: Option<Io>,
     pub cmdline: Option<String>,
     pub swap_bytes: Option<u64>,
+    pub pss_bytes: Option<u64>,
+    pub private_bytes: Option<u64>,
     pub container_type: Option<&'static str>,
 }
 
@@ -436,6 +498,18 @@ impl Process {
             None
         };
 
+        let (pss_bytes, private_bytes) =
+            if process_data_request_kind.get_smaps && !stat.is_kernel_thread {
+                let values = open_at(&mut root, "smaps_rollup", &pid_dir)
+                    .and_then(|file| get_smaps_bytes(file, buffer))
+                    .ok()
+                    .unzip();
+                reset(&mut root, buffer);
+                values
+            } else {
+                (None, None)
+            };
+
         let container_type = if process_data_request_kind.get_container_type {
             let container_type = open_at(&mut root, "cgroup", &pid_dir)
                 .ok()
@@ -461,6 +535,8 @@ impl Process {
                 io,
                 cmdline,
                 swap_bytes,
+                pss_bytes,
+                private_bytes,
                 container_type,
             },
             threads,
@@ -535,10 +611,10 @@ mod tests {
             "0 ({name}) R 0 0 0 0 -1 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
         );
 
-        stat_file(&stat)
+        mock_stat_file(&stat)
     }
 
-    fn stat_file(stat: &str) -> anyhow::Result<Stat> {
+    fn mock_stat_file(stat: &str) -> anyhow::Result<Stat> {
         let mut file = tempfile::tempfile().unwrap();
         file.write_all(stat.as_bytes()).unwrap();
         file.rewind().unwrap();
@@ -546,12 +622,20 @@ mod tests {
         Stat::from_file(file, &mut String::new())
     }
 
-    fn swap_file(status: &str) -> anyhow::Result<u64> {
+    fn mock_swap_file(status: &str) -> anyhow::Result<u64> {
         let mut file = tempfile::tempfile()?;
         file.write_all(status.as_bytes())?;
         file.rewind()?;
 
         get_swap_bytes(file, &mut String::new())
+    }
+
+    fn mock_smaps_file(contents: &str) -> anyhow::Result<(u64, u64)> {
+        let mut file = tempfile::tempfile()?;
+        file.write_all(contents.as_bytes())?;
+        file.rewind()?;
+
+        get_smaps_bytes(file, &mut String::new())
     }
 
     #[test]
@@ -587,16 +671,15 @@ mod tests {
 
     #[test]
     fn parse_invalid_stat() {
-        assert!(stat_file("1 (blah").is_err(), "missing end paren");
-        assert!(stat_file("1 (blah)").is_err(), "too short");
-        assert!(stat_file("1 )(").is_err(), "wrong order");
+        assert!(mock_stat_file("1 (blah").is_err(), "missing end paren");
+        assert!(mock_stat_file("1 (blah)").is_err(), "too short");
+        assert!(mock_stat_file("1 )(").is_err(), "wrong order");
     }
 
     #[test]
     fn parse_swap_bytes() {
         let status = "Name:\ttest\nVmSwap:\t4096 kB\n";
-
-        let swap_bytes = swap_file(status).unwrap();
+        let swap_bytes = mock_swap_file(status).unwrap();
 
         assert_eq!(swap_bytes, 4_194_304);
     }
@@ -604,8 +687,7 @@ mod tests {
     #[test]
     fn parse_zero_swap_bytes() {
         let status = "Name:\ttest\nVmSwap:\t0 kB\n";
-
-        let swap_bytes = swap_file(status).unwrap();
+        let swap_bytes = mock_swap_file(status).unwrap();
 
         assert_eq!(swap_bytes, 0);
     }
@@ -614,14 +696,42 @@ mod tests {
     fn missing_vm_swap_is_an_error() {
         let status = "Name:\ttest\nVmSize:\t4096 kB\n";
 
-        assert!(swap_file(status).is_err());
+        assert!(mock_swap_file(status).is_err());
     }
 
     #[test]
     fn invalid_vm_swap_is_an_error() {
         let status = "Name:\ttest\nVmSwap:\tinvalid kB\n";
 
-        assert!(swap_file(status).is_err());
+        assert!(mock_swap_file(status).is_err());
+    }
+
+    #[test]
+    fn parse_smaps_rollup_bytes_independent_of_field_order() {
+        let contents = "Private_Dirty: 3 kB\nPss_Anon: 99 kB\nPrivate_Clean: 2 kB\nPss: 10 kB\n";
+
+        assert_eq!(mock_smaps_file(contents).unwrap(), (10_240, 5_120));
+    }
+
+    #[test]
+    fn parse_zero_smaps_rollup_bytes() {
+        let contents = "Pss: 0 kB\nPrivate_Clean: 0 kB\nPrivate_Dirty: 0 kB\n";
+
+        assert_eq!(mock_smaps_file(contents).unwrap(), (0, 0));
+    }
+
+    #[test]
+    fn missing_smaps_rollup_field_is_an_error() {
+        let contents = "Pss: 10 kB\nPrivate_Clean: 2 kB\n";
+
+        assert!(mock_smaps_file(contents).is_err());
+    }
+
+    #[test]
+    fn invalid_smaps_rollup_value_is_an_error() {
+        let contents = "Pss: invalid kB\nPrivate_Clean: 2 kB\nPrivate_Dirty: 3 kB\n";
+
+        assert!(mock_smaps_file(contents).is_err());
     }
 
     #[test]

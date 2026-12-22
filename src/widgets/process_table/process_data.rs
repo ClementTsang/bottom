@@ -253,6 +253,10 @@ pub struct ProcWidgetData {
     pub mem_usage_bytes: Bytes,
     pub virtual_mem: Bytes,
     pub swap_bytes: Option<Bytes>,
+    #[cfg(target_os = "linux")]
+    pub pss_bytes: Option<Bytes>,
+    #[cfg(target_os = "linux")]
+    pub private_bytes: Option<Bytes>,
     pub rps: u64,
     pub wps: u64,
     pub total_read: u64,
@@ -311,6 +315,10 @@ impl ProcWidgetData {
             mem_usage_bytes: process.mem_usage,
             virtual_mem: process.virtual_mem,
             swap_bytes: process.swap_bytes,
+            #[cfg(target_os = "linux")]
+            pss_bytes: process.pss_bytes,
+            #[cfg(target_os = "linux")]
+            private_bytes: process.private_bytes,
             rps: process.read_per_sec,
             wps: process.write_per_sec,
             total_read: process.total_read,
@@ -374,11 +382,25 @@ impl ProcWidgetData {
         self.total_read += other.total_read;
         self.total_write += other.total_write;
         self.time = self.time.max(other.time);
+        // TODO: Maybe make this built-in so I stop having to repeat it.
         self.swap_bytes = match (self.swap_bytes, other.swap_bytes) {
             (Some(a), Some(b)) => Some(a + b),
             (Some(a), None) | (None, Some(a)) => Some(a),
             (None, None) => None,
         };
+        #[cfg(target_os = "linux")]
+        {
+            self.pss_bytes = match (self.pss_bytes, other.pss_bytes) {
+                (Some(a), Some(b)) => Some(a + b),
+                (Some(a), None) | (None, Some(a)) => Some(a),
+                (None, None) => None,
+            };
+            self.private_bytes = match (self.private_bytes, other.private_bytes) {
+                (Some(a), Some(b)) => Some(a + b),
+                (Some(a), None) | (None, Some(a)) => Some(a),
+                (None, None) => None,
+            };
+        }
         #[cfg(feature = "gpu")]
         {
             self.gpu_mem_usage = self.gpu_mem_usage + other.gpu_mem_usage;
@@ -423,8 +445,6 @@ impl ProcWidgetData {
                 .swap_bytes
                 .map(binary_byte_string)
                 .unwrap_or_else(|| "N/A".to_string()),
-            ProcColumn::TotalMem => binary_byte_string(self.total_mem_bytes()),
-            ProcColumn::TotalVirt => binary_byte_string(self.total_virt_bytes()),
             ProcColumn::Pid => self.pid.to_string(),
             ProcColumn::Count => self.num_similar.to_string(),
             ProcColumn::Name | ProcColumn::Command => self.id.to_prefixed_string(),
@@ -449,8 +469,20 @@ impl ProcWidgetData {
                 .num_threads
                 .map(|n| n.to_string())
                 .unwrap_or_else(|| "N/A".to_string()),
+            ProcColumn::TotalMem => binary_byte_string(self.total_mem_bytes()),
+            ProcColumn::TotalVirt => binary_byte_string(self.total_virt_bytes()),
             #[cfg(target_os = "linux")]
             ProcColumn::Container => self.container_type_string(),
+            #[cfg(target_os = "linux")]
+            ProcColumn::Pss => self
+                .pss_bytes
+                .map(binary_byte_string)
+                .unwrap_or_else(|| "N/A".to_string()),
+            #[cfg(target_os = "linux")]
+            ProcColumn::Private => self
+                .private_bytes
+                .map(binary_byte_string)
+                .unwrap_or_else(|| "N/A".to_string()),
         }
     }
 }
@@ -474,8 +506,6 @@ impl DataToCell<ProcColumn> for ProcWidgetData {
                 .map(binary_byte_string)
                 .unwrap_or_else(|| "N/A".to_string())
                 .into(),
-            ProcColumn::TotalMem => binary_byte_string(self.total_mem_bytes()).into(),
-            ProcColumn::TotalVirt => binary_byte_string(self.total_virt_bytes()).into(),
             ProcColumn::Pid => self.pid.to_string().into(),
             ProcColumn::Count => self.num_similar.to_string().into(),
             ProcColumn::Name | ProcColumn::Command => self.id.to_prefixed_string().into(),
@@ -509,8 +539,22 @@ impl DataToCell<ProcColumn> for ProcWidgetData {
                 .map(|n| n.to_string())
                 .unwrap_or_else(|| "N/A".to_string())
                 .into(),
+            ProcColumn::TotalMem => binary_byte_string(self.total_mem_bytes()).into(),
+            ProcColumn::TotalVirt => binary_byte_string(self.total_virt_bytes()).into(),
             #[cfg(target_os = "linux")]
             ProcColumn::Container => self.container_type_string().into(),
+            #[cfg(target_os = "linux")]
+            ProcColumn::Pss => self
+                .pss_bytes
+                .map(binary_byte_string)
+                .unwrap_or_else(|| "N/A".to_string())
+                .into(),
+            #[cfg(target_os = "linux")]
+            ProcColumn::Private => self
+                .private_bytes
+                .map(binary_byte_string)
+                .unwrap_or_else(|| "N/A".to_string())
+                .into(),
         })
     }
 

@@ -413,7 +413,7 @@ pub(crate) const CONFIG_TEXT: &str = r#"# This is a default config file for bott
 # Processes widget configuration
 #[processes]
 # The columns shown by the process widget. The following columns are supported (the GPU columns are only available if the GPU feature is enabled when built):
-# PID, Name, CPU%, Mem%, Virt, Swap, TotalMem, TotalVirt, R/s, W/s, T.Read, T.Write, User, State, Time, GMem%, GPU%, Nice, Priority, Container (Linux only)
+# PID, Name, CPU%, Mem%, Swap, R/s, W/s, T.Read, T.Write, User, State, Time, GMem%, GPU%, Nice, Priority, TotalMem, TotalVirt, Container (Linux only), PSS (Linux only), Private (Linux only)
 #columns = ["PID", "Name", "CPU%", "Mem%", "Virt", "R/s", "W/s", "T.Read", "T.Write", "User", "State", "GMem%", "GPU%", "Priority"]
 
 # The default sort column when bottom starts. Accepts any of the column names above.

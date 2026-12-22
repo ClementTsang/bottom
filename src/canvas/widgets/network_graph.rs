@@ -311,9 +311,9 @@ impl Painter {
         f.render_widget(
             Table::new(
                 total_network,
-                &((std::iter::repeat_n(column_width, num_columns))
+                std::iter::repeat_n(column_width, num_columns)
                     .map(Constraint::Length)
-                    .collect::<Vec<_>>()),
+                    .collect::<Vec<_>>(),
             )
             .header(Row::new(headers).style(self.styles.table_header_style))
             .block(block)

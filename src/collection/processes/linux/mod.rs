@@ -144,6 +144,8 @@ fn read_proc(
         io,
         cmdline,
         swap_bytes,
+        pss_bytes,
+        private_bytes,
         container_type,
     } = process;
 
@@ -276,6 +278,8 @@ fn read_proc(
             mem_usage,
             virtual_mem,
             swap_bytes,
+            pss_bytes,
+            private_bytes,
             name,
             command,
             read_per_sec,
@@ -439,9 +443,12 @@ pub(crate) fn linux_process_data(
     // TODO: Maybe pre-allocate these buffers in the future w/ routine cleanup.
     let mut buffer = String::new();
     let mut process_threads_to_check = HashMap::default();
+
+    // For thread data, skip some details.
     let thread_data_request_kind = process_data_request_kind
         .with_threads(false)
-        .with_swap(false);
+        .with_swap(false)
+        .with_smaps(false);
 
     let mut process_vector: Vec<ProcessHarvest> = pids
         .filter_map(|pid_path| {
@@ -491,8 +498,8 @@ pub(crate) fn linux_process_data(
     // Get thread data.
     for (pid, tid_paths) in process_threads_to_check {
         for tid_path in tid_paths {
-            // VmSwap is process-wide, so don't collect it for individual
-            // threads.
+            // These memory values are process-wide, so don't collect them
+            // for individual threads.
             if let Ok((process, _)) =
                 Process::from_path(tid_path, &mut buffer, thread_data_request_kind)
             {
