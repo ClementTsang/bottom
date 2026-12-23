@@ -1,6 +1,5 @@
 //! Natural string sorting for bottom. Based on <https://github.com/lifthrasiir/rust-natord>.
 
-use core::array;
 use std::cmp::Ordering;
 
 /// A single token.
@@ -10,6 +9,42 @@ enum Token<'s> {
     Number(&'s str),
 }
 
+struct TokenIter<'s> {
+    s: &'s str,
+    position: usize,
+}
+
+impl<'s> TokenIter<'s> {
+    fn new(s: &'s str) -> Self {
+        Self { s, position: 0 }
+    }
+}
+
+impl<'s> Iterator for TokenIter<'s> {
+    type Item = Token<'s>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let bytes = self.s.as_bytes();
+        let start = self.position;
+        if start == bytes.len() {
+            return None;
+        }
+
+        let is_number = bytes[start].is_ascii_digit();
+        self.position += 1;
+        while self.position < bytes.len() && bytes[self.position].is_ascii_digit() == is_number {
+            self.position += 1;
+        }
+
+        let token = &self.s[start..self.position];
+        Some(if is_number {
+            Token::Number(token)
+        } else {
+            Token::Text(token)
+        })
+    }
+}
+
 /// Compares two strings using natural ordering. Note:
 ///
 /// - Numeric substrings are compared by numeric value.
@@ -17,27 +52,7 @@ enum Token<'s> {
 /// - Shorter strings will come first.
 #[inline]
 pub fn natural_str_cmp(left: &str, right: &str) -> Ordering {
-    // We have a max amount of tokens; 16 was chosen as a reasonable upper limit
-    // for typical identifiers.
-    const MAX_TOKENS: usize = 16;
-
-    // Tokenize both strings into fixed-size stack buffers.
-    let mut l_tokens: [Token<'_>; MAX_TOKENS] = array::from_fn(|_| Token::Text(""));
-    let mut r_tokens: [Token<'_>; MAX_TOKENS] = array::from_fn(|_| Token::Text(""));
-
-    let l_count = tokenize(left, &mut l_tokens);
-    let r_count = tokenize(right, &mut r_tokens);
-
-    // Compare tokens one-by-one.
-    for i in 0..l_count.min(r_count) {
-        match natural_cmp_token(l_tokens[i], r_tokens[i]) {
-            Ordering::Equal => continue,
-            ord => return ord,
-        }
-    }
-
-    // All compared tokens are equal; shorter token list comes first.
-    l_count.cmp(&r_count)
+    natural_cmp(left, right, natural_cmp_token)
 }
 
 /// Compares two strings using natural ordering _and_ case-insensitively. Note:
@@ -50,69 +65,27 @@ pub fn natural_str_cmp(left: &str, right: &str) -> Ordering {
 /// TODO: Maybe combine the impl with [`natural_str_cmp`].
 #[inline]
 pub fn natural_str_cmp_insensitive(left: &str, right: &str) -> Ordering {
-    // We have a max amount of tokens; 16 was chosen as a reasonable upper limit
-    // for typical identifiers.
-    const MAX_TOKENS: usize = 16;
-
-    // Tokenize both strings into fixed-size stack buffers.
-    let mut l_tokens: [Token<'_>; MAX_TOKENS] = array::from_fn(|_| Token::Text(""));
-    let mut r_tokens: [Token<'_>; MAX_TOKENS] = array::from_fn(|_| Token::Text(""));
-
-    let l_count = tokenize(left, &mut l_tokens);
-    let r_count = tokenize(right, &mut r_tokens);
-
-    // Compare tokens one-by-one.
-    for i in 0..l_count.min(r_count) {
-        match natural_cmp_token_insensitive(l_tokens[i], r_tokens[i]) {
-            Ordering::Equal => continue,
-            ord => return ord,
-        }
-    }
-
-    // All compared tokens are equal; shorter token list comes first.
-    l_count.cmp(&r_count)
+    natural_cmp(left, right, natural_cmp_token_insensitive)
 }
 
-/// Tokenize a string into a fixed-size buffer, returning the count written.
-fn tokenize<'a>(s: &'a str, tokens: &mut [Token<'a>]) -> usize {
-    let mut count: usize = 0;
-    let bytes = s.as_bytes();
+#[inline]
+fn natural_cmp(
+    left: &str, right: &str, compare_tokens: fn(Token<'_>, Token<'_>) -> Ordering,
+) -> Ordering {
+    let mut left_tokens = TokenIter::new(left);
+    let mut right_tokens = TokenIter::new(right);
 
-    if bytes.is_empty() {
-        return 0;
-    }
-
-    let mut start: usize = 0;
-    let mut is_number = bytes[0].is_ascii_digit();
-
-    let mut i = 1usize;
-    while i < bytes.len() {
-        if bytes[i].is_ascii_digit() != is_number {
-            if count < tokens.len() {
-                tokens[count] = if is_number {
-                    Token::Number(&s[start..i])
-                } else {
-                    Token::Text(&s[start..i])
-                };
-                count += 1;
-            }
-            start = i;
-            is_number = bytes[i].is_ascii_digit();
+    loop {
+        match (left_tokens.next(), right_tokens.next()) {
+            (Some(left), Some(right)) => match compare_tokens(left, right) {
+                Ordering::Equal => continue,
+                ordering => return ordering,
+            },
+            (Some(_), None) => return Ordering::Greater,
+            (None, Some(_)) => return Ordering::Less,
+            (None, None) => return Ordering::Equal,
         }
-        i += 1;
     }
-
-    // Emit final segment if buffer has room.
-    if count < tokens.len() {
-        tokens[count] = if is_number {
-            Token::Number(&s[start..])
-        } else {
-            Token::Text(&s[start..])
-        };
-        count += 1;
-    }
-
-    count
 }
 
 /// Compare two tokens at the same position.
@@ -182,19 +155,42 @@ mod tests {
         }
     }
 
+    fn check_natural_order_insensitive(strs: &[&str]) {
+        for (i, &a) in strs.iter().enumerate() {
+            for (j, &b) in strs.iter().enumerate() {
+                let actual = natural_str_cmp_insensitive(a, b);
+                let expected = i.cmp(&j);
+
+                assert_eq!(
+                    actual, expected,
+                    "`{a}` and `{b}` gives {actual:?}, but expected {expected:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn test_basic_numeric() {
         check_natural_order(&["cpu1", "cpu2", "cpu10", "cpu11"]);
+        check_natural_order_insensitive(&["cpu1", "cpu2", "cpu10", "cpu11"]);
     }
 
     #[test]
     fn test_disk_names() {
         check_natural_order(&["sda", "sda1", "sda2", "sda10", "sda20", "sdb"]);
+        check_natural_order_insensitive(&["sda", "sda1", "sda2", "sda10", "sda20", "sdb"]);
     }
 
     #[test]
     fn test_multiple_segments() {
         check_natural_order(&["core-01", "core-02", "core-10", "socket-01", "socket-02"]);
+        check_natural_order_insensitive(&[
+            "core-01",
+            "core-02",
+            "core-10",
+            "socket-01",
+            "socket-02",
+        ]);
     }
 
     /// Digit runs are compared by length first, then by value.
@@ -202,17 +198,35 @@ mod tests {
     #[test]
     fn test_leading_zeros() {
         check_natural_order(&["1", "1.0", "1.1", "1.01", "2"]);
+        check_natural_order_insensitive(&["1", "1.0", "1.1", "1.01", "2"]);
     }
 
     /// Test that text comes before numbers at same position.
     #[test]
     fn test_mixed_text_and_number() {
         check_natural_order(&["a", "a1", "a01", "a02", "b"]);
+        check_natural_order_insensitive(&["a", "a1", "a01", "a02", "b"]);
     }
 
     #[test]
     fn test_equal() {
         assert_eq!(natural_str_cmp("hello", "hello"), Equal);
+    }
+
+    #[test]
+    fn test_longer() {
+        let to_check = [
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa02",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb01",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb02",
+        ];
+
+        check_natural_order(&to_check);
+        check_natural_order_insensitive(&to_check);
     }
 
     #[test]
@@ -227,11 +241,13 @@ mod tests {
     #[test]
     fn test_only_numbers() {
         check_natural_order(&["1", "2", "10", "100", "1000"]);
+        check_natural_order_insensitive(&["1", "2", "10", "100", "1000"]);
     }
 
     #[test]
     fn test_only_text() {
         check_natural_order(&["abc", "abca", "abd", "ac"]);
+        check_natural_order_insensitive(&["abc", "abca", "abd", "ac"]);
     }
 
     #[test]
