@@ -105,7 +105,7 @@ sysinfo = { version = "=0.40.4", default-features = false, features = [
     "user",
 ] }
 terminal-colorsaurus = "=1.0.3"
-timeless = "0.1.1"
+timeless = "0.1.2"
 toml_edit = { version = "0.25.12", features = [ "serde" ] }
 unicode-ellipsis = "0.7.0"
 unicode-segmentation = "1.13.3"
