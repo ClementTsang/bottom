@@ -290,12 +290,11 @@ impl DataCollector {
     pub(crate) fn get_processes(&mut self) -> CollectionResult<Vec<ProcessHarvest>> {
         cfg_select! {
             target_os = "linux" => {
-                // TODO: Preserve sub-second precision, as truncating the interval skews process I/O rates.
                 let time_diff = self
                     .data
                     .collection_time
                     .duration_since(self.last_collection_time)
-                    .as_secs();
+                    .as_millis() as u64;
 
                 linux_process_data(self, time_diff)
             }

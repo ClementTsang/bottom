@@ -154,7 +154,7 @@ fn read_proc(
         cpu_usage,
         cpu_fraction,
         total_memory,
-        time_difference_in_secs,
+        time_difference_in_ms,
         system_uptime,
     } = args;
 
@@ -190,14 +190,12 @@ fn read_proc(
         let prev_total_read = prev_proc.total_read_bytes;
         let prev_total_write = prev_proc.total_write_bytes;
 
-        let read_per_sec = total_read
-            .saturating_sub(prev_total_read)
-            .checked_div(time_difference_in_secs)
+        let read_per_sec = (total_read.saturating_sub(prev_total_read) * 1000)
+            .checked_div(time_difference_in_ms)
             .unwrap_or(0);
 
-        let write_per_sec = total_write
-            .saturating_sub(prev_total_write)
-            .checked_div(time_difference_in_secs)
+        let write_per_sec = (total_write.saturating_sub(prev_total_write) * 1000)
+            .checked_div(time_difference_in_ms)
             .unwrap_or(0);
 
         (total_read, total_write, read_per_sec, write_per_sec)
@@ -366,12 +364,12 @@ pub(crate) struct ReadProcArgs {
     pub cpu_usage: f64,
     pub cpu_fraction: f64,
     pub total_memory: u64,
-    pub time_difference_in_secs: u64,
+    pub time_difference_in_ms: u64,
     pub system_uptime: u64,
 }
 
 pub(crate) fn linux_process_data(
-    collector: &mut DataCollector, time_difference_in_secs: u64,
+    collector: &mut DataCollector, time_difference_in_ms: u64,
 ) -> CollectionResult<Vec<ProcessHarvest>> {
     let total_memory = collector.total_memory();
     let prev_proc = PrevProc {
@@ -436,7 +434,7 @@ pub(crate) fn linux_process_data(
         cpu_usage,
         cpu_fraction,
         total_memory,
-        time_difference_in_secs,
+        time_difference_in_ms,
         system_uptime: sysinfo::System::uptime().unwrap_or_default(),
     };
 
