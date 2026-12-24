@@ -811,7 +811,14 @@ impl ProcWidgetState {
             .filter_map(|pid| {
                 if filtered_tree.contains_key(pid) {
                     process_harvest.get(pid).map(|process| {
-                        ProcWidgetData::from_data(process, is_using_command, is_mem_percent)
+                        tree_row_data(
+                            process,
+                            collapsed,
+                            &filtered_tree,
+                            process_harvest,
+                            is_using_command,
+                            is_mem_percent,
+                        )
                     })
                 } else {
                     None
@@ -843,33 +850,9 @@ impl ProcWidgetState {
             let is_last = *siblings_left == 0;
 
             if collapsed.is_collapsed(process.pid) {
-                let mut summed_process = process.clone();
-                let mut has_children = false;
-
-                if let Some(children_pids) = filtered_tree.get(&process.pid) {
-                    let mut sum_queue = children_pids
-                        .iter()
-                        .filter_map(|child| {
-                            process_harvest.get(child).map(|p| {
-                                ProcWidgetData::from_data(p, is_using_command, is_mem_percent)
-                            })
-                        })
-                        .collect_vec();
-
-                    while let Some(process) = sum_queue.pop() {
-                        summed_process.add(&process);
-
-                        if let Some(pids) = filtered_tree.get(&process.pid) {
-                            sum_queue.extend(pids.iter().filter_map(|child| {
-                                process_harvest.get(child).map(|p| {
-                                    ProcWidgetData::from_data(p, is_using_command, is_mem_percent)
-                                })
-                            }));
-                        }
-                    }
-
-                    has_children = !children_pids.is_empty();
-                }
+                let has_children = filtered_tree
+                    .get(&process.pid)
+                    .is_some_and(|children| !children.is_empty());
 
                 // This is so that if an entry is "collapsed" but there are no
                 // children, avoid drawing the "+".
@@ -895,7 +878,7 @@ impl ProcWidgetState {
                     )
                 };
 
-                data.push(summed_process.prefix(Some(prefix)).disabled(disabled));
+                data.push(process.prefix(Some(prefix)).disabled(disabled));
             } else {
                 let prefix = if prefixes.is_empty() {
                     String::default()
@@ -924,8 +907,15 @@ impl ProcWidgetState {
                     let mut children = children_pids
                         .iter()
                         .filter_map(|child_pid| {
-                            process_harvest.get(child_pid).map(|p| {
-                                ProcWidgetData::from_data(p, is_using_command, is_mem_percent)
+                            process_harvest.get(child_pid).map(|process| {
+                                tree_row_data(
+                                    process,
+                                    collapsed,
+                                    &filtered_tree,
+                                    process_harvest,
+                                    is_using_command,
+                                    is_mem_percent,
+                                )
                             })
                         })
                         .collect_vec();
@@ -1009,6 +999,8 @@ impl ProcWidgetState {
                         }
                     }
 
+                    pwd.mem_usage_bytes += process.mem_usage;
+                    pwd.virtual_mem += process.virtual_mem;
                     pwd.swap_bytes = match (pwd.swap_bytes, process.swap_bytes) {
                         (Some(a), Some(b)) => Some(a + b),
                         (Some(a), None) | (None, Some(a)) => Some(a),
@@ -1372,6 +1364,32 @@ fn sort_skip_pid_asc(
             column.sort_data(data, descending, sort_mode);
         }
     }
+}
+
+/// Gets a single "row" of the table while in tree mode, taking into account whether it may be collapsed.
+fn tree_row_data(
+    process: &ProcessHarvest, collapsed: &TreeCollapsed, filtered_tree: &IntHashMap<Pid, Vec<Pid>>,
+    process_harvest: &BTreeMap<Pid, ProcessHarvest>, is_using_command: bool, is_mem_percent: bool,
+) -> ProcWidgetData {
+    let mut row = ProcWidgetData::from_data(process, is_using_command, is_mem_percent);
+    if collapsed.is_collapsed(process.pid) {
+        let mut descendants = filtered_tree.get(&process.pid).cloned().unwrap_or_default();
+
+        while let Some(pid) = descendants.pop() {
+            if let Some(descendant) = process_harvest.get(&pid) {
+                row.add(&ProcWidgetData::from_data(
+                    descendant,
+                    is_using_command,
+                    is_mem_percent,
+                ));
+                if let Some(children) = filtered_tree.get(&pid) {
+                    descendants.extend(children.iter().copied());
+                }
+            }
+        }
+    }
+
+    row
 }
 
 #[cfg(test)]
@@ -2158,6 +2176,127 @@ mod test {
             assert!(!expanded_by_default.is_collapsed(1));
         }
     }
+
+    #[test]
+    fn test_tree_collapse_sorting() {
+        let columns = [ProcWidgetColumn::PidOrCount, ProcWidgetColumn::TotalMem];
+        let table_config = ProcTableConfig {
+            default_sort: Some(ProcColumn::TotalMem),
+            ..Default::default()
+        };
+        let mut state = init_state(table_config, &columns);
+        let collapsed = TreeCollapsed::new(true);
+        state.mode = ProcWidgetMode::Tree(collapsed.clone());
+
+        let process_data = {
+            let mut process_parent_mapping = IntHashMap::default();
+            process_parent_mapping.insert(1, vec![2]);
+
+            ProcessData {
+                process_harvest: BTreeMap::from([
+                    (
+                        1,
+                        ProcessHarvest {
+                            pid: 1,
+                            mem_usage: 10,
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        2,
+                        ProcessHarvest {
+                            pid: 2,
+                            parent_pid: Some(1),
+                            mem_usage: 200,
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        3,
+                        ProcessHarvest {
+                            pid: 3,
+                            mem_usage: 100,
+                            ..Default::default()
+                        },
+                    ),
+                ]),
+                process_parent_mapping,
+                orphan_pids: vec![1, 3],
+            }
+        };
+
+        let mut stored_data = InnerData::default();
+        stored_data.process_data = process_data;
+
+        let tree = state.get_tree_data(&collapsed, &stored_data);
+        assert_eq!(
+            tree.iter().map(|process| process.pid).collect::<Vec<_>>(),
+            vec![1, 3]
+        );
+        assert_eq!(tree[0].total_mem_bytes(), 210);
+
+        let mut collapsed = TreeCollapsed::new(false);
+        collapsed.collapse(2);
+        state.mode = ProcWidgetMode::Tree(collapsed.clone());
+
+        let process_data = {
+            let mut process_parent_mapping = IntHashMap::default();
+            process_parent_mapping.insert(1, vec![2, 3]);
+            process_parent_mapping.insert(2, vec![4]);
+
+            ProcessData {
+                process_harvest: BTreeMap::from([
+                    (
+                        1,
+                        ProcessHarvest {
+                            pid: 1,
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        2,
+                        ProcessHarvest {
+                            pid: 2,
+                            parent_pid: Some(1),
+                            mem_usage: 5,
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        3,
+                        ProcessHarvest {
+                            pid: 3,
+                            parent_pid: Some(1),
+                            mem_usage: 100,
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        4,
+                        ProcessHarvest {
+                            pid: 4,
+                            parent_pid: Some(2),
+                            mem_usage: 200,
+                            ..Default::default()
+                        },
+                    ),
+                ]),
+                process_parent_mapping,
+                orphan_pids: vec![1],
+            }
+        };
+
+        let mut stored_data = InnerData::default();
+        stored_data.process_data = process_data;
+
+        let tree = state.get_tree_data(&collapsed, &stored_data);
+        assert_eq!(
+            tree.iter().map(|process| process.pid).collect::<Vec<_>>(),
+            vec![1, 2, 3]
+        );
+        assert_eq!(tree[1].total_mem_bytes(), 205);
+    }
+
     #[cfg(target_os = "linux")]
     /// Sanity test to ensure kernel thread processes are toggled
     #[test]
@@ -2257,6 +2396,49 @@ mod test {
             MergedValue::One(Some("root".into()))
         );
         assert_eq!(get_pid(&grouped, 3).user, MergedValue::Many(3));
+    }
+
+    /// Previously forgot to add these when grouping, this is a regression
+    /// test for that :/
+    #[test]
+    fn test_grouping_sums_total_memory_column_values() {
+        let columns = [
+            ProcWidgetColumn::PidOrCount,
+            ProcWidgetColumn::ProcNameOrCommand,
+            ProcWidgetColumn::TotalMem,
+            ProcWidgetColumn::TotalVirt,
+        ];
+        let mut state = init_default_state(&columns);
+        state.mode = ProcWidgetMode::Grouped;
+
+        let process_harvest = BTreeMap::from([
+            (
+                1,
+                ProcessHarvest {
+                    pid: 1,
+                    name: "same".into(),
+                    mem_usage: 100,
+                    virtual_mem: 1000,
+                    swap_bytes: Some(10),
+                    ..Default::default()
+                },
+            ),
+            (
+                2,
+                ProcessHarvest {
+                    pid: 2,
+                    name: "same".into(),
+                    mem_usage: 200,
+                    virtual_mem: 2000,
+                    ..Default::default()
+                },
+            ),
+        ]);
+
+        let grouped = state.get_normal_data(&process_harvest);
+        let process = get_pid(&grouped, 1);
+        assert_eq!(process.total_mem_bytes(), 310);
+        assert_eq!(process.total_virt_bytes(), 3310);
     }
 
     #[cfg(target_os = "linux")]

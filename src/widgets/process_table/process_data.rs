@@ -253,10 +253,6 @@ pub struct ProcWidgetData {
     pub mem_usage_bytes: Bytes,
     pub virtual_mem: Bytes,
     pub swap_bytes: Option<Bytes>,
-    #[cfg(target_os = "linux")]
-    pub pss_bytes: Option<Bytes>,
-    #[cfg(target_os = "linux")]
-    pub private_bytes: Option<Bytes>,
     pub rps: u64,
     pub wps: u64,
     pub total_read: u64,
@@ -287,6 +283,10 @@ pub struct ProcWidgetData {
     /// The number of threads in the process.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub num_threads: Option<u32>,
+    #[cfg(target_os = "linux")]
+    pub pss_bytes: Option<Bytes>,
+    #[cfg(target_os = "linux")]
+    pub private_bytes: Option<Bytes>,
 }
 
 impl ProcWidgetData {
@@ -315,10 +315,6 @@ impl ProcWidgetData {
             mem_usage_bytes: process.mem_usage,
             virtual_mem: process.virtual_mem,
             swap_bytes: process.swap_bytes,
-            #[cfg(target_os = "linux")]
-            pss_bytes: process.pss_bytes,
-            #[cfg(target_os = "linux")]
-            private_bytes: process.private_bytes,
             rps: process.read_per_sec,
             wps: process.write_per_sec,
             total_read: process.total_read,
@@ -351,6 +347,10 @@ impl ProcWidgetData {
             priority: process.priority,
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             num_threads: process.num_threads,
+            #[cfg(target_os = "linux")]
+            pss_bytes: process.pss_bytes,
+            #[cfg(target_os = "linux")]
+            private_bytes: process.private_bytes,
         }
     }
 
@@ -388,19 +388,6 @@ impl ProcWidgetData {
             (Some(a), None) | (None, Some(a)) => Some(a),
             (None, None) => None,
         };
-        #[cfg(target_os = "linux")]
-        {
-            self.pss_bytes = match (self.pss_bytes, other.pss_bytes) {
-                (Some(a), Some(b)) => Some(a + b),
-                (Some(a), None) | (None, Some(a)) => Some(a),
-                (None, None) => None,
-            };
-            self.private_bytes = match (self.private_bytes, other.private_bytes) {
-                (Some(a), Some(b)) => Some(a + b),
-                (Some(a), None) | (None, Some(a)) => Some(a),
-                (None, None) => None,
-            };
-        }
         #[cfg(feature = "gpu")]
         {
             self.gpu_mem_usage = self.gpu_mem_usage + other.gpu_mem_usage;
@@ -409,6 +396,19 @@ impl ProcWidgetData {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
             self.num_threads = match (self.num_threads, other.num_threads) {
+                (Some(a), Some(b)) => Some(a + b),
+                (Some(a), None) | (None, Some(a)) => Some(a),
+                (None, None) => None,
+            };
+        }
+        #[cfg(target_os = "linux")]
+        {
+            self.pss_bytes = match (self.pss_bytes, other.pss_bytes) {
+                (Some(a), Some(b)) => Some(a + b),
+                (Some(a), None) | (None, Some(a)) => Some(a),
+                (None, None) => None,
+            };
+            self.private_bytes = match (self.private_bytes, other.private_bytes) {
                 (Some(a), Some(b)) => Some(a + b),
                 (Some(a), None) | (None, Some(a)) => Some(a),
                 (None, None) => None,
