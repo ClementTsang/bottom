@@ -462,17 +462,15 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
     let enable_zram = get_enable_zram(config);
     let enable_zswap = get_enable_zswap(config);
     let enable_gpu = get_enable_gpu(args, config);
+    let get_threads = is_flag_enabled_in!(get_threads, args.process, config.processes);
+
     let highlight_containers = config
         .processes
         .as_ref()
         .and_then(|cfg| cfg.highlight_containers)
         .unwrap_or(false);
     let process_data_request_kind = ProcessDataRequestKind::default()
-        .with_threads(is_flag_enabled_in!(
-            get_threads,
-            args.process,
-            config.processes
-        ))
+        .with_threads(get_threads)
         .with_swap(
             proc_columns
                 .as_ref()
@@ -535,6 +533,8 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
         #[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
         is_advanced_kill,
         is_read_only,
+        #[cfg(target_os = "linux")]
+        get_threads,
         #[cfg(target_os = "linux")]
         hide_k_threads,
         memory_legend_position,
