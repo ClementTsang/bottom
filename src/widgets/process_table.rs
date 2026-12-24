@@ -283,6 +283,7 @@ pub struct ProcWidgetState {
     #[cfg(target_os = "linux")]
     pub hide_k_threads: bool,
 
+    #[cfg(target_os = "linux")]
     pub threads_enabled: bool,
 }
 
@@ -620,6 +621,7 @@ impl ProcWidgetState {
             default_sort_order,
             #[cfg(target_os = "linux")]
             hide_k_threads: config.hide_k_threads,
+            #[cfg(target_os = "linux")]
             threads_enabled: config.get_threads,
         };
         table.sort_table.set_data(table.column_text());
