@@ -824,6 +824,7 @@ mod tests {
             mount_filter: None,
             temp_filter: None,
             temp_graph_filter: None,
+            temp_sensor_rename: None,
             disk_io_graph_filter: None,
             net_filter: None,
         });

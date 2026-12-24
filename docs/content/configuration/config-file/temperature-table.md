@@ -31,6 +31,18 @@ sort_mode = "Natural"
 
 Can be set to either `"Lexical"` (the default) or `"Natural"`.
 
+## Renaming Entries
+
+You can rename entries in the temperature table by configuring `[temperature.sensor_rename]`. Each key is the
+displayed sensor name to match, and each value is the name to show instead. Matching uses the displayed name,
+including a suffix such as ` (1)` on duplicate sensor names.
+
+```toml
+[temperature.sensor_rename]
+"spd5118" = "Memory slot 1"
+"spd5118 (1)" = "Memory slot 2"
+```
+
 ## Filtering Entries
 
 You can filter out what entries to show by configuring `[temperature.sensor_filter]`. In particular you can set a list of things to filter with by setting `list`, and configure how that list is processed with the other options.

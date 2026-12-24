@@ -1,7 +1,6 @@
-#[cfg(feature = "gpu")]
-use std::collections::BTreeMap;
 use std::{
     borrow::Borrow,
+    collections::BTreeMap,
     hash::{Hash, Hasher},
     time::{Duration, Instant},
     vec::Vec,
@@ -235,7 +234,7 @@ impl InnerData {
                     .into_iter()
                     .filter(|temp| Filter::optional_should_keep(&filters.temp_filter, &temp.name))
                     .map(|temp| TempWidgetData {
-                        sensor: temp.name,
+                        sensor: renamed_sensor_name(temp.name, filters.temp_sensor_rename.as_ref()),
                         temperature: temp
                             .temperature
                             .map(|c| settings.temperature_type.convert_temp_unit(c)),
@@ -426,6 +425,13 @@ pub struct DataStore {
     filters: DataFilters,
 }
 
+fn renamed_sensor_name(name: String, renames: Option<&BTreeMap<String, String>>) -> String {
+    renames
+        .and_then(|renames| renames.get(&name))
+        .cloned()
+        .unwrap_or(name)
+}
+
 impl DataStore {
     /// Create a new [`DataStore`]
     pub fn new(used_widgets: UsedWidgets) -> Self {
@@ -481,5 +487,30 @@ impl DataStore {
     pub fn reset(&mut self) {
         self.frozen_state = FrozenState::NotFrozen;
         self.inner = InnerData::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::renamed_sensor_name;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn renames_matching_sensor_and_keeps_other_names() {
+        let renames = BTreeMap::from([
+            ("spd5118".to_owned(), "Memory slot 1".to_owned()),
+            ("spd5118 (1)".to_owned(), "Memory slot 2".to_owned()),
+        ]);
+
+        assert_eq!(
+            renamed_sensor_name("spd5118".to_owned(), Some(&renames)),
+            "Memory slot 1"
+        );
+        assert_eq!(
+            renamed_sensor_name("spd5118 (1)".to_owned(), Some(&renames)),
+            "Memory slot 2"
+        );
+        assert_eq!(renamed_sensor_name("cpu".to_owned(), Some(&renames)), "cpu");
+        assert_eq!(renamed_sensor_name("cpu".to_owned(), None), "cpu");
     }
 }

@@ -854,10 +854,13 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
             None => (None, None),
         }
     };
-    let temp_sensor_filter = match &config.temperature {
-        Some(cfg) => get_ignore_list(&cfg.sensor_filter)
-            .context("Update 'temperature.sensor_filter' in your config file")?,
-        None => None,
+    let (temp_sensor_filter, temp_sensor_rename) = match &config.temperature {
+        Some(cfg) => (
+            get_ignore_list(&cfg.sensor_filter)
+                .context("Update 'temperature.sensor_filter' in your config file")?,
+            cfg.sensor_rename.clone(),
+        ),
+        None => (None, None),
     };
     let temp_graph_sensor_filter = match &config.temperature_graph {
         Some(cfg) => get_ignore_list(&cfg.sensor_filter)
@@ -895,6 +898,7 @@ pub(crate) fn init_app(args: BottomArgs, config: Config) -> Result<(App, BottomL
         mount_filter: disk_mount_filter,
         temp_filter: temp_sensor_filter,
         temp_graph_filter: temp_graph_sensor_filter,
+        temp_sensor_rename,
         disk_io_graph_filter: disk_io_name_filter,
         net_filter: net_interface_filter,
     };

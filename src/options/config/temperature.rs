@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
 use super::IgnoreList;
@@ -13,6 +15,9 @@ use crate::{
 pub(crate) struct TempConfig {
     /// A filter over the sensor names.
     pub(crate) sensor_filter: Option<IgnoreList>,
+
+    /// A mapping of displayed sensor names to replacement names.
+    pub(crate) sensor_rename: Option<BTreeMap<String, String>>,
 
     /// The default sort column.
     #[serde(default)]
@@ -34,6 +39,33 @@ pub(crate) struct TempConfig {
 
 #[cfg(test)]
 mod tests {
+    use crate::options::Config;
+
+    #[test]
+    fn parses_sensor_renames() {
+        let config = r#"
+[temperature.sensor_rename]
+"spd5118" = "Memory slot 1"
+"spd5118 (1)" = "Memory slot 2"
+"#;
+
+        let config = toml_edit::de::from_str::<Config>(config).unwrap();
+        let renames = config
+            .temperature
+            .expect("temperature config should exist")
+            .sensor_rename
+            .expect("sensor_rename should exist");
+
+        assert_eq!(
+            renames.get("spd5118").map(String::as_str),
+            Some("Memory slot 1")
+        );
+        assert_eq!(
+            renames.get("spd5118 (1)").map(String::as_str),
+            Some("Memory slot 2")
+        );
+    }
+
     /// Test that temp enum variants that are advertised in the schema are
     /// valid.
     #[cfg(feature = "generate_schema")]

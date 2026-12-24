@@ -3,7 +3,7 @@ pub mod filter;
 pub mod layout_manager;
 pub mod states;
 
-use std::time::Instant;
+use std::{collections::BTreeMap, time::Instant};
 
 use data::*;
 use filter::*;
@@ -109,6 +109,7 @@ pub struct DataFilters {
     pub mount_filter: Option<Filter>,
     pub temp_filter: Option<Filter>,
     pub temp_graph_filter: Option<Filter>,
+    pub temp_sensor_rename: Option<BTreeMap<String, String>>,
     pub disk_io_graph_filter: Option<Filter>,
     pub net_filter: Option<Filter>,
 }
