@@ -190,6 +190,7 @@ fn read_proc(
         let prev_total_read = prev_proc.total_read_bytes;
         let prev_total_write = prev_proc.total_write_bytes;
 
+        // 64-bit is probably fine here, right...?
         let read_per_sec = (total_read.saturating_sub(prev_total_read) * 1000)
             .checked_div(time_difference_in_ms)
             .unwrap_or(0);
