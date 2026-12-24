@@ -999,6 +999,8 @@ impl ProcWidgetState {
                         }
                     }
 
+                    pwd.mem_usage_bytes += process.mem_usage;
+                    pwd.virtual_mem += process.virtual_mem;
                     pwd.swap_bytes = match (pwd.swap_bytes, process.swap_bytes) {
                         (Some(a), Some(b)) => Some(a + b),
                         (Some(a), None) | (None, Some(a)) => Some(a),
@@ -2382,6 +2384,49 @@ mod test {
             MergedValue::One(Some("root".into()))
         );
         assert_eq!(get_pid(&grouped, 3).user, MergedValue::Many(3));
+    }
+
+    /// Previously forgot to add these when grouping, this is a regression
+    /// test for that :/
+    #[test]
+    fn test_grouping_sums_total_memory_column_values() {
+        let columns = [
+            ProcWidgetColumn::PidOrCount,
+            ProcWidgetColumn::ProcNameOrCommand,
+            ProcWidgetColumn::TotalMem,
+            ProcWidgetColumn::TotalVirt,
+        ];
+        let mut state = init_default_state(&columns);
+        state.mode = ProcWidgetMode::Grouped;
+
+        let process_harvest = BTreeMap::from([
+            (
+                1,
+                ProcessHarvest {
+                    pid: 1,
+                    name: "same".into(),
+                    mem_usage: 100,
+                    virtual_mem: 1000,
+                    swap_bytes: Some(10),
+                    ..Default::default()
+                },
+            ),
+            (
+                2,
+                ProcessHarvest {
+                    pid: 2,
+                    name: "same".into(),
+                    mem_usage: 200,
+                    virtual_mem: 2000,
+                    ..Default::default()
+                },
+            ),
+        ]);
+
+        let grouped = state.get_normal_data(&process_harvest);
+        let process = get_pid(&grouped, 1);
+        assert_eq!(process.total_mem_bytes(), 310);
+        assert_eq!(process.total_virt_bytes(), 3310);
     }
 
     #[cfg(target_os = "linux")]
