@@ -92,23 +92,28 @@ pub struct TimeSeriesData {
     pub disk_io_write: HashMap<String, ChunkedData<f64>>,
 }
 
+/// Create a new time series with gaps.
+fn new_series_with_gaps<T: Default>(time_index: usize) -> ChunkedData<T> {
+    let mut series = ChunkedData::default();
+    series.skip_n(time_index);
+    series
+}
+
 impl TimeSeriesData {
     /// Add a new data point.
     pub fn add(
         &mut self, data: &Data, used_widgets: &UsedWidgets, settings: &AppConfigFields,
         filters: &DataFilters,
     ) {
+        let time_index = self.time.len();
         self.time.push(data.collection_time);
 
-        // FIXME: insert_break doesn't advance the series' index, and new series
-        // start at 0, so they can be misaligned against time. May need to use
-        // `try_push(None)` instead for missing samples.
         if let Some(network) = &data.network {
             self.rx.push(network.rx as f64);
             self.tx.push(network.tx as f64);
         } else {
-            self.rx.insert_break();
-            self.tx.insert_break();
+            self.rx.skip();
+            self.tx.skip();
         }
 
         if let Some(cpu) = &data.cpu {
@@ -118,7 +123,7 @@ impl TimeSeriesData {
                     self.cpu.reserve_exact(diff);
 
                     for _ in 0..diff {
-                        self.cpu.push(Default::default());
+                        self.cpu.push(new_series_with_gaps(time_index));
                     }
                 }
                 Ordering::Greater => {
@@ -126,7 +131,7 @@ impl TimeSeriesData {
                     let offset = self.cpu.len() - diff;
 
                     for curr in &mut self.cpu[offset..] {
-                        curr.insert_break();
+                        curr.skip();
                     }
                 }
                 Ordering::Equal => {}
@@ -137,20 +142,20 @@ impl TimeSeriesData {
             }
         } else {
             for c in &mut self.cpu {
-                c.insert_break();
+                c.skip();
             }
         }
 
         if let Some(memory) = &data.memory {
             self.ram.push(memory.percentage());
         } else {
-            self.ram.insert_break();
+            self.ram.skip();
         }
 
         if let Some(swap) = &data.swap {
             self.swap.push(swap.percentage());
         } else {
-            self.swap.insert_break();
+            self.swap.skip();
         }
 
         #[cfg(not(target_os = "windows"))]
@@ -158,7 +163,7 @@ impl TimeSeriesData {
             if let Some(cache) = &data.cache {
                 self.cache_mem.push(cache.percentage());
             } else {
-                self.cache_mem.insert_break();
+                self.cache_mem.skip();
             }
         }
 
@@ -167,7 +172,7 @@ impl TimeSeriesData {
             if let Some(arc) = &data.arc {
                 self.arc_mem.push(arc.percentage());
             } else {
-                self.arc_mem.insert_break();
+                self.arc_mem.skip();
             }
         }
 
@@ -176,13 +181,13 @@ impl TimeSeriesData {
             if let Some(zram) = data.zram.as_ref().and_then(|zram| zram.as_mem_data()) {
                 self.zram_mem.push(zram.percentage());
             } else {
-                self.zram_mem.insert_break();
+                self.zram_mem.skip();
             }
 
             if let Some(zswap) = data.zswap.as_ref().and_then(|zswap| zswap.as_mem_data()) {
                 self.zswap_mem.push(zswap.percentage());
             } else {
-                self.zswap_mem.insert_break();
+                self.zswap_mem.skip();
             }
         }
 
@@ -193,57 +198,53 @@ impl TimeSeriesData {
 
                 for (key, new_data) in gpu_mem_data {
                     not_visited.remove(key);
-
-                    if !self.gpu_mem.contains_key(key) {
-                        self.gpu_mem.insert(key.clone(), ChunkedData::default());
-                    }
-
                     let curr = self
                         .gpu_mem
-                        .get_mut(key)
-                        .expect("entry must exist as it was created above");
+                        .entry(key.clone())
+                        .or_insert_with(|| new_series_with_gaps(time_index));
                     curr.push(new_data.percentage());
                 }
 
                 for nv in not_visited {
                     if let Some(entry) = self.gpu_mem.get_mut(&nv) {
-                        entry.insert_break();
+                        entry.skip();
                     }
                 }
             } else {
                 for g in self.gpu_mem.values_mut() {
-                    g.insert_break();
+                    g.skip();
                 }
             }
         }
 
         #[cfg(feature = "gpu")]
-        if used_widgets.use_gpu_graph {
-            if let Some(gpu_usage_data) = &data.gpu_usage {
-                let mut not_visited = self.gpu_usage.keys().cloned().collect::<HashSet<_>>();
+        {
+            if used_widgets.use_gpu_graph {
+                if let Some(gpu_usage_data) = &data.gpu_usage {
+                    let mut not_visited = self.gpu_usage.keys().cloned().collect::<HashSet<_>>();
 
-                for (key, usage) in gpu_usage_data {
-                    not_visited.remove(key);
-
-                    if !self.gpu_usage.contains_key(key) {
-                        self.gpu_usage.insert(key.clone(), ChunkedData::default());
+                    for (key, usage) in gpu_usage_data {
+                        not_visited.remove(key);
+                        let curr = self
+                            .gpu_usage
+                            .entry(key.clone())
+                            .or_insert_with(|| new_series_with_gaps(time_index));
+                        curr.push(*usage as f64);
                     }
 
-                    let curr = self
-                        .gpu_usage
-                        .get_mut(key)
-                        .expect("entry must exist as it was created above");
-                    curr.push(*usage as f64);
-                }
-
-                for nv in not_visited {
-                    if let Some(entry) = self.gpu_usage.get_mut(&nv) {
-                        entry.insert_break();
+                    for nv in not_visited {
+                        if let Some(entry) = self.gpu_usage.get_mut(&nv) {
+                            entry.skip();
+                        }
+                    }
+                } else {
+                    for g in self.gpu_usage.values_mut() {
+                        g.skip();
                     }
                 }
             } else {
                 for g in self.gpu_usage.values_mut() {
-                    g.insert_break();
+                    g.skip();
                 }
             }
         }
@@ -265,32 +266,41 @@ impl TimeSeriesData {
                     if let Some(temperature) = sensor_data.temperature {
                         not_visited.remove(&sensor_data.name);
 
-                        if !self.temperature.contains_key(&sensor_data.name) {
-                            self.temperature
-                                .insert(sensor_data.name.clone(), ChunkedData::default());
-                        }
-
                         let curr = self
                             .temperature
-                            .get_mut(&sensor_data.name)
-                            .expect("entry must exist as it was created above");
+                            .entry(sensor_data.name.clone())
+                            .or_insert_with(|| new_series_with_gaps(time_index));
 
                         let converted_temperature = settings
                             .temperature_type
                             .convert_temp_unit_float(temperature);
+
                         curr.push(converted_temperature);
                     }
                 }
 
                 for nv in not_visited {
                     if let Some(entry) = self.temperature.get_mut(&nv) {
-                        entry.insert_break();
+                        entry.skip();
                     }
                 }
             } else {
                 for g in self.temperature.values_mut() {
-                    g.insert_break();
+                    g.skip();
                 }
+            }
+        } else {
+            for g in self.temperature.values_mut() {
+                g.skip();
+            }
+        }
+
+        if data.disks.is_none() || data.io.is_none() {
+            for series in self.disk_io_read.values_mut() {
+                series.skip();
+            }
+            for series in self.disk_io_write.values_mut() {
+                series.skip();
             }
         }
     }
@@ -300,6 +310,7 @@ impl TimeSeriesData {
     /// so the legend keeps them around for the window's remaining lifetime.
     pub fn update_disk_io(
         &mut self, disks: &[DiskWidgetData], filter: &Option<Filter>, show_unmounted: bool,
+        time_index: usize,
     ) {
         #[cfg(not(target_os = "linux"))]
         let _ = show_unmounted;
@@ -318,25 +329,31 @@ impl TimeSeriesData {
 
             not_visited.remove(&disk.name);
 
-            let read_entry = self.disk_io_read.entry(disk.name.clone()).or_default();
+            let read_entry = self
+                .disk_io_read
+                .entry(disk.name.clone())
+                .or_insert_with(|| new_series_with_gaps(time_index));
             match disk.io_read_rate_bytes {
                 Some(v) => read_entry.push(v as f64),
-                None => read_entry.insert_break(),
+                None => read_entry.skip(),
             }
 
-            let write_entry = self.disk_io_write.entry(disk.name.clone()).or_default();
+            let write_entry = self
+                .disk_io_write
+                .entry(disk.name.clone())
+                .or_insert_with(|| new_series_with_gaps(time_index));
             match disk.io_write_rate_bytes {
                 Some(v) => write_entry.push(v as f64),
-                None => write_entry.insert_break(),
+                None => write_entry.skip(),
             }
         }
 
         for name in not_visited {
             if let Some(entry) = self.disk_io_read.get_mut(&name) {
-                entry.insert_break();
+                entry.skip();
             }
             if let Some(entry) = self.disk_io_write.get_mut(&name) {
-                entry.insert_break();
+                entry.skip();
             }
         }
     }
@@ -454,5 +471,37 @@ impl TimeSeriesData {
                 true
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_network_samples_advance_the_series() {
+        let mut time_series = TimeSeriesData::default();
+        let used_widgets = UsedWidgets::default();
+        let settings = AppConfigFields::default();
+        let filters = DataFilters::default();
+
+        time_series.add(&Data::default(), &used_widgets, &settings, &filters);
+        time_series.add(&Data::default(), &used_widgets, &settings, &filters);
+
+        assert_eq!(time_series.rx.length(), time_series.time.len());
+        assert_eq!(time_series.tx.length(), time_series.time.len());
+    }
+
+    #[test]
+    fn late_series_starts_at_its_time_index() {
+        let mut series = new_series_with_gaps(3);
+        series.push(4.0);
+
+        let indexed_values = series
+            .iter_with_index()
+            .map(|(index, value)| (index, *value))
+            .collect::<Vec<_>>();
+        assert_eq!(indexed_values, [(3, 4.0)]);
+        assert_eq!(series.length(), 4);
     }
 }

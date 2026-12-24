@@ -250,10 +250,18 @@ impl InnerData {
             self.eat_disks(disks, io, harvested_time, settings.disk_use_binary_prefix);
 
             if used_widgets.use_disk_io_graph {
+                // N.B. if you ever relocate this, make sure to take this time index into account!
+                // This is explicitly pulled out of the function to make sure you don't forget it
+                // if you refactor :-)
+                let time_index = self.time_series_data.time.len().checked_sub(1).expect(
+                    "currently this runs after add, which pushes the new timestamp already",
+                );
+
                 self.time_series_data.update_disk_io(
                     &self.disk_harvest,
                     &filters.disk_io_graph_filter,
                     settings.disk_io_graph_show_unmounted,
+                    time_index,
                 );
             }
         }
