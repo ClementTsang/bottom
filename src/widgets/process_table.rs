@@ -1429,11 +1429,25 @@ fn tree_row_data(
 
         while let Some(pid) = descendants.pop() {
             if let Some(descendant) = process_harvest.get(&pid) {
-                row.add(&ProcWidgetData::from_data(
-                    descendant,
-                    is_using_command,
-                    is_mem_percent,
-                ));
+                cfg_select! {
+                    target_os = "linux" => {
+                        if !descendant.process_type.is_thread() {
+                            row.add(&ProcWidgetData::from_data(
+                                descendant,
+                                is_using_command,
+                                is_mem_percent,
+                            ));
+                        }
+                    }
+                    _ => {
+                        row.add(&ProcWidgetData::from_data(
+                            descendant,
+                            is_using_command,
+                            is_mem_percent,
+                        ));
+                    }
+                }
+
                 if let Some(children) = filtered_tree.get(&pid) {
                     descendants.extend(children.iter().copied());
                 }
@@ -2347,6 +2361,74 @@ mod test {
             vec![1, 2, 3]
         );
         assert_eq!(tree[1].total_mem_bytes(), 205);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_tree_collapse_linux_skips_threads() {
+        let columns = [ProcWidgetColumn::PidOrCount, ProcWidgetColumn::TotalMem];
+        let mut state = init_default_state(&columns);
+        let collapsed = TreeCollapsed::new(true);
+        state.mode = ProcWidgetMode::Tree(collapsed.clone());
+
+        let mut process_parent_mapping = IntHashMap::default();
+        process_parent_mapping.insert(1, vec![2, 10]);
+        let process_harvest = BTreeMap::from([
+            (
+                1,
+                ProcessHarvest {
+                    pid: 1,
+                    cpu_usage_percent: 40.0,
+                    mem_usage: 100,
+                    virtual_mem: 1000,
+                    process_type: ProcessType::Regular,
+                    ..Default::default()
+                },
+            ),
+            (
+                2,
+                ProcessHarvest {
+                    pid: 2,
+                    parent_pid: Some(1),
+                    cpu_usage_percent: 20.0,
+                    mem_usage: 50,
+                    virtual_mem: 500,
+                    process_type: ProcessType::Regular,
+                    ..Default::default()
+                },
+            ),
+            (
+                10,
+                ProcessHarvest {
+                    pid: 10,
+                    parent_pid: Some(1),
+                    cpu_usage_percent: 70.0,
+                    mem_usage: 100,
+                    virtual_mem: 1000,
+                    process_type: ProcessType::ProcessThread,
+                    ..Default::default()
+                },
+            ),
+        ]);
+        let mut stored_data = InnerData::default();
+        stored_data.process_data = ProcessData {
+            process_harvest,
+            process_parent_mapping,
+            orphan_pids: vec![1],
+        };
+
+        let collapsed_tree = state.get_tree_data(&collapsed, &stored_data);
+        assert_eq!(collapsed_tree.len(), 1);
+        assert_eq!(collapsed_tree[0].cpu_usage_percent, 60.0);
+        assert_eq!(collapsed_tree[0].total_mem_bytes(), 150);
+        assert_eq!(collapsed_tree[0].total_virt_bytes(), 1650);
+
+        let expanded = TreeCollapsed::new(false);
+        state.mode = ProcWidgetMode::Tree(expanded.clone());
+        let expanded_tree = state.get_tree_data(&expanded, &stored_data);
+        assert_eq!(expanded_tree.len(), 3);
+        assert_eq!(get_pid(&expanded_tree, 10).cpu_usage_percent, 70.0);
+        assert_eq!(get_pid(&expanded_tree, 10).total_mem_bytes(), 100);
     }
 
     #[cfg(target_os = "linux")]
