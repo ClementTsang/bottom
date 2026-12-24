@@ -146,6 +146,8 @@ A process in tree mode can also be "collapsed", hiding its children and any desc
 ++plus++, or ++left++ keys, or clicking on an entry. It can be expanded by using the ++minus++, ++plus++, or ++right++
 keys, or by clicking on the entry again. The ++space++ key can also be used to toggle between the collapsed and expanded states.
 
+Note that if threads are enabled, they are skipped in the aggregation when collapsing to avoid double counting.
+
 !!! Info
 
     Note that if tree mode is active, processes cannot be grouped together due to the behaviour of the two modes
