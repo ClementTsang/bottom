@@ -71,6 +71,8 @@ pub struct AppConfigFields {
     pub is_advanced_kill: bool,
     pub is_read_only: bool,
     #[cfg(target_os = "linux")]
+    pub get_threads: bool,
+    #[cfg(target_os = "linux")]
     pub hide_k_threads: bool,
     #[cfg(feature = "zfs")]
     pub free_arc: bool,
