@@ -2188,36 +2188,42 @@ mod test {
         let collapsed = TreeCollapsed::new(true);
         state.mode = ProcWidgetMode::Tree(collapsed.clone());
 
-        let mut process_data = ProcessData::default();
-        process_data.process_harvest = BTreeMap::from([
-            (
-                1,
-                ProcessHarvest {
-                    pid: 1,
-                    mem_usage: 10,
-                    ..Default::default()
-                },
-            ),
-            (
-                2,
-                ProcessHarvest {
-                    pid: 2,
-                    parent_pid: Some(1),
-                    mem_usage: 200,
-                    ..Default::default()
-                },
-            ),
-            (
-                3,
-                ProcessHarvest {
-                    pid: 3,
-                    mem_usage: 100,
-                    ..Default::default()
-                },
-            ),
-        ]);
-        process_data.process_parent_mapping.insert(1, vec![2]);
-        process_data.orphan_pids = vec![1, 3];
+        let process_data = {
+            let mut process_parent_mapping = IntHashMap::default();
+            process_parent_mapping.insert(1, vec![2]);
+
+            ProcessData {
+                process_harvest: BTreeMap::from([
+                    (
+                        1,
+                        ProcessHarvest {
+                            pid: 1,
+                            mem_usage: 10,
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        2,
+                        ProcessHarvest {
+                            pid: 2,
+                            parent_pid: Some(1),
+                            mem_usage: 200,
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        3,
+                        ProcessHarvest {
+                            pid: 3,
+                            mem_usage: 100,
+                            ..Default::default()
+                        },
+                    ),
+                ]),
+                process_parent_mapping,
+                orphan_pids: vec![1, 3],
+            }
+        };
 
         let mut stored_data = InnerData::default();
         stored_data.process_data = process_data;
@@ -2233,46 +2239,52 @@ mod test {
         collapsed.collapse(2);
         state.mode = ProcWidgetMode::Tree(collapsed.clone());
 
-        let mut process_data = ProcessData::default();
-        process_data.process_harvest = BTreeMap::from([
-            (
-                1,
-                ProcessHarvest {
-                    pid: 1,
-                    ..Default::default()
-                },
-            ),
-            (
-                2,
-                ProcessHarvest {
-                    pid: 2,
-                    parent_pid: Some(1),
-                    mem_usage: 5,
-                    ..Default::default()
-                },
-            ),
-            (
-                3,
-                ProcessHarvest {
-                    pid: 3,
-                    parent_pid: Some(1),
-                    mem_usage: 100,
-                    ..Default::default()
-                },
-            ),
-            (
-                4,
-                ProcessHarvest {
-                    pid: 4,
-                    parent_pid: Some(2),
-                    mem_usage: 200,
-                    ..Default::default()
-                },
-            ),
-        ]);
-        process_data.process_parent_mapping.insert(1, vec![2, 3]);
-        process_data.process_parent_mapping.insert(2, vec![4]);
-        process_data.orphan_pids = vec![1];
+        let process_data = {
+            let mut process_parent_mapping = IntHashMap::default();
+            process_parent_mapping.insert(1, vec![2, 3]);
+            process_parent_mapping.insert(2, vec![4]);
+
+            ProcessData {
+                process_harvest: BTreeMap::from([
+                    (
+                        1,
+                        ProcessHarvest {
+                            pid: 1,
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        2,
+                        ProcessHarvest {
+                            pid: 2,
+                            parent_pid: Some(1),
+                            mem_usage: 5,
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        3,
+                        ProcessHarvest {
+                            pid: 3,
+                            parent_pid: Some(1),
+                            mem_usage: 100,
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        4,
+                        ProcessHarvest {
+                            pid: 4,
+                            parent_pid: Some(2),
+                            mem_usage: 200,
+                            ..Default::default()
+                        },
+                    ),
+                ]),
+                process_parent_mapping,
+                orphan_pids: vec![1],
+            }
+        };
 
         let mut stored_data = InnerData::default();
         stored_data.process_data = process_data;

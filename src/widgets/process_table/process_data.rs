@@ -388,19 +388,6 @@ impl ProcWidgetData {
             (Some(a), None) | (None, Some(a)) => Some(a),
             (None, None) => None,
         };
-        #[cfg(target_os = "linux")]
-        {
-            self.pss_bytes = match (self.pss_bytes, other.pss_bytes) {
-                (Some(a), Some(b)) => Some(a + b),
-                (Some(a), None) | (None, Some(a)) => Some(a),
-                (None, None) => None,
-            };
-            self.private_bytes = match (self.private_bytes, other.private_bytes) {
-                (Some(a), Some(b)) => Some(a + b),
-                (Some(a), None) | (None, Some(a)) => Some(a),
-                (None, None) => None,
-            };
-        }
         #[cfg(feature = "gpu")]
         {
             self.gpu_mem_usage = self.gpu_mem_usage + other.gpu_mem_usage;
@@ -409,6 +396,19 @@ impl ProcWidgetData {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
             self.num_threads = match (self.num_threads, other.num_threads) {
+                (Some(a), Some(b)) => Some(a + b),
+                (Some(a), None) | (None, Some(a)) => Some(a),
+                (None, None) => None,
+            };
+        }
+        #[cfg(target_os = "linux")]
+        {
+            self.pss_bytes = match (self.pss_bytes, other.pss_bytes) {
+                (Some(a), Some(b)) => Some(a + b),
+                (Some(a), None) | (None, Some(a)) => Some(a),
+                (None, None) => None,
+            };
+            self.private_bytes = match (self.private_bytes, other.private_bytes) {
                 (Some(a), Some(b)) => Some(a + b),
                 (Some(a), None) | (None, Some(a)) => Some(a),
                 (None, None) => None,
