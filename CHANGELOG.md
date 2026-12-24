@@ -59,6 +59,7 @@ That said, these are more guidelines rather than hard rules, though the project 
 - [#2329](https://github.com/ClementTsang/bottom/pull/2329): Fix `--default_widget_type` not accepting `memory`, `temp_graph`, `temperature_graph`, and `disk_io_graph`.
 - [#2357](https://github.com/ClementTsang/bottom/pull/2357): Fix invalid search query with `>` and `<` on string columns (e.g. `pid > 1000`).
 - [#2390⁠](https://github.com/ClementTsang/bottom/pull/2390): Fix possible data alignment issue when missing values during collection.
+- [#2391](https://github.com/ClementTsang/bottom/pull/2391): Use millisecond-level granularity for Linux process read/write data collection.
 
 ### Other
 
