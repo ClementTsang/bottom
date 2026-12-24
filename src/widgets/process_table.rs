@@ -826,12 +826,54 @@ impl ProcWidgetState {
             .columns
             .get(self.table.sort_index())
             .expect("columns should contain the current sort index");
-        sort_skip_pid_asc(
-            column.inner(),
-            &mut stack,
-            self.table.order(),
-            self.table.sort_mode(),
-        );
+
+        // Sorting uses the values shown for each row. A collapsed row shows the
+        // sum of its own values and those of all of its descendants.
+        let effective_data = |process: &ProcWidgetData| -> ProcWidgetData {
+            let mut summed = process.clone();
+            if !collapsed.is_collapsed(process.pid) {
+                return summed;
+            }
+            if let Some(children_pids) = filtered_tree.get(&process.pid) {
+                let mut queue = children_pids.clone();
+                while let Some(pid) = queue.pop() {
+                    if let Some(child) = process_harvest.get(&pid) {
+                        summed.add(&ProcWidgetData::from_data(
+                            child,
+                            is_using_command,
+                            is_mem_percent,
+                        ));
+                    }
+                    if let Some(grandchildren) = filtered_tree.get(&pid) {
+                        queue.extend(grandchildren.iter().copied());
+                    }
+                }
+            }
+            summed
+        };
+
+        if stack.iter().any(|p| collapsed.is_collapsed(p.pid)) {
+            let mut sorted = stack.iter().map(&effective_data).collect_vec();
+            sort_skip_pid_asc(
+                column.inner(),
+                &mut sorted,
+                self.table.order(),
+                self.table.sort_mode(),
+            );
+            let positions = sorted
+                .iter()
+                .enumerate()
+                .map(|(idx, p)| (p.pid, idx))
+                .collect::<HashMap<_, _>>();
+            stack.sort_by_key(|p| positions.get(&p.pid).copied().unwrap_or(usize::MAX));
+        } else {
+            sort_skip_pid_asc(
+                column.inner(),
+                &mut stack,
+                self.table.order(),
+                self.table.sort_mode(),
+            );
+        }
 
         let mut length_stack = vec![stack.len()];
         stack.reverse();
@@ -843,33 +885,10 @@ impl ProcWidgetState {
             let is_last = *siblings_left == 0;
 
             if collapsed.is_collapsed(process.pid) {
-                let mut summed_process = process.clone();
-                let mut has_children = false;
-
-                if let Some(children_pids) = filtered_tree.get(&process.pid) {
-                    let mut sum_queue = children_pids
-                        .iter()
-                        .filter_map(|child| {
-                            process_harvest.get(child).map(|p| {
-                                ProcWidgetData::from_data(p, is_using_command, is_mem_percent)
-                            })
-                        })
-                        .collect_vec();
-
-                    while let Some(process) = sum_queue.pop() {
-                        summed_process.add(&process);
-
-                        if let Some(pids) = filtered_tree.get(&process.pid) {
-                            sum_queue.extend(pids.iter().filter_map(|child| {
-                                process_harvest.get(child).map(|p| {
-                                    ProcWidgetData::from_data(p, is_using_command, is_mem_percent)
-                                })
-                            }));
-                        }
-                    }
-
-                    has_children = !children_pids.is_empty();
-                }
+                let summed_process = effective_data(&process);
+                let has_children = filtered_tree
+                    .get(&process.pid)
+                    .is_some_and(|children_pids| !children_pids.is_empty());
 
                 // This is so that if an entry is "collapsed" but there are no
                 // children, avoid drawing the "+".
@@ -930,11 +949,27 @@ impl ProcWidgetState {
                         })
                         .collect_vec();
 
-                    column.sort_by(
-                        &mut children,
-                        self.table.order().rev(),
-                        self.table.sort_mode(),
-                    );
+                    if children.iter().any(|p| collapsed.is_collapsed(p.pid)) {
+                        let mut sorted = children.iter().map(&effective_data).collect_vec();
+                        column.sort_by(
+                            &mut sorted,
+                            self.table.order().rev(),
+                            self.table.sort_mode(),
+                        );
+                        let positions = sorted
+                            .iter()
+                            .enumerate()
+                            .map(|(idx, p)| (p.pid, idx))
+                            .collect::<HashMap<_, _>>();
+                        children
+                            .sort_by_key(|p| positions.get(&p.pid).copied().unwrap_or(usize::MAX));
+                    } else {
+                        column.sort_by(
+                            &mut children,
+                            self.table.order().rev(),
+                            self.table.sort_mode(),
+                        );
+                    }
 
                     length_stack.push(children.len());
                     stack.extend(children);
@@ -2396,5 +2431,59 @@ mod test {
         let tree = state.get_tree_data(&tree_collapsed, &stored_data);
         assert_eq!(tree.len(), 1);
         assert_eq!(tree[0].num_threads, Some(7));
+    }
+
+    #[test]
+    fn test_tree_sort_uses_collapsed_sum() {
+        let init_columns = [
+            ProcWidgetColumn::PidOrCount,
+            ProcWidgetColumn::ProcNameOrCommand,
+            ProcWidgetColumn::TotalMem,
+        ];
+        let table_config = ProcTableConfig {
+            default_sort: Some(ProcColumn::TotalMem),
+            ..Default::default()
+        };
+        let mut state = init_state(table_config, &init_columns);
+
+        let parent = ProcessHarvest {
+            pid: 1,
+            name: "collapsed".into(),
+            mem_usage: 10,
+            ..Default::default()
+        };
+        let child = ProcessHarvest {
+            pid: 2,
+            parent_pid: Some(1),
+            name: "child".into(),
+            mem_usage: 90,
+            ..Default::default()
+        };
+        let standalone = ProcessHarvest {
+            pid: 3,
+            name: "standalone".into(),
+            mem_usage: 50,
+            ..Default::default()
+        };
+
+        let mut process_data = ProcessData::default();
+        for process in [parent, child, standalone] {
+            process_data.process_harvest.insert(process.pid, process);
+        }
+        process_data.process_parent_mapping.insert(1, vec![2]);
+        process_data.orphan_pids = vec![1, 3];
+
+        let mut collapsed = TreeCollapsed::new(false);
+        collapsed.collapse(1);
+        state.mode = ProcWidgetMode::Tree(collapsed.clone());
+        let mut stored_data = InnerData::default();
+        stored_data.process_data = process_data;
+
+        let tree = state.get_tree_data(&collapsed, &stored_data);
+        assert_eq!(
+            tree.iter().map(|p| p.pid).collect::<Vec<_>>(),
+            vec![1, 3],
+            "collapsed row with 100 total should sort before row with 50"
+        );
     }
 }
