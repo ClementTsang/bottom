@@ -151,7 +151,8 @@ extra:
   # Used for the nightly banner
   nightly: false
 
-# Navigation
+# Navigation.
+# TODO: Maybe I should add a release playbook section...
 nav:
   - "Home": index.md
   - "Support":

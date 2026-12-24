@@ -20,7 +20,7 @@ That said, these are more guidelines rather than hard rules, though the project 
 
 ---
 
-## 0.16.0 - Unreleased
+## 0.16.0 - 2026-12-24
 
 ### Features
 
