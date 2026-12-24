@@ -52,6 +52,7 @@ That said, these are more guidelines rather than hard rules, though the project 
 - [#2351](https://github.com/ClementTsang/bottom/pull/2351): Show `--config` instead of `--config_location` in help menu; `config_location` (and `config-location`) remain valid aliases.
 - [#2360](https://github.com/ClementTsang/bottom/pull/2360): Show the user column in grouped process mode, and show a count (e.g. `2 users`) for user, UID, GID, and group columns with multiple distinct values.
 - [#2395](https://github.com/ClementTsang/bottom/pull/2395): Change how we do sorting for collapsed tree process rows.
+- [#2396](https://github.com/ClementTsang/bottom/pull/2396): Don't group threads and non-threads together on Linux when tab-grouping.
 
 ### Bug Fixes
 
