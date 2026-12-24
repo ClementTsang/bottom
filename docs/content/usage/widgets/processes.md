@@ -114,6 +114,8 @@ is added together when displayed.
     Note that if tree mode is also active, processes cannot be grouped together due to the behaviour of the two modes
     somewhat clashing. This also reflects with default modes like `group_processes`.
 
+    On Linux, process threads are grouped separately from processes, even when they have the same name.
+
 ### Process termination
 
 Pressing ++d+d++ or ++f9++ will allow you to terminate the currently selected process/process group. On Unix-like
