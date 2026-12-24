@@ -248,7 +248,6 @@ pub enum ProcWidgetColumn {
 }
 
 // This is temporary. Switch back to `ProcColumn` later!
-
 pub struct ProcWidgetState {
     pub(crate) mode: ProcWidgetMode,
 
@@ -277,10 +276,14 @@ pub struct ProcWidgetState {
     pub is_sort_open: bool,
     pub force_rerender: bool,
     pub force_update_data: bool,
+
     #[cfg(target_os = "linux")]
     pub(crate) highlight_containers: bool,
+
     #[cfg(target_os = "linux")]
     pub hide_k_threads: bool,
+
+    pub threads_enabled: bool,
 }
 
 // TODO: In grouped mode, should we merge state, priority, and nice, or show a
@@ -617,6 +620,7 @@ impl ProcWidgetState {
             default_sort_order,
             #[cfg(target_os = "linux")]
             hide_k_threads: config.hide_k_threads,
+            threads_enabled: config.get_threads,
         };
         table.sort_table.set_data(table.column_text());
 
@@ -963,10 +967,17 @@ impl ProcWidgetState {
                 .unwrap_or(true)
         });
 
-        let mut id_pid_map: HashMap<String, Vec<Pid>> = HashMap::default();
+        let mut id_pid_map = StringPidMap::default();
         let mut filtered_data: Vec<ProcWidgetData> = if let ProcWidgetMode::Grouped = self.mode {
-            let mut id_process_mapping: HashMap<&String, ProcWidgetData> = HashMap::default();
-            let mut id_distinct_values: HashMap<&String, DistinctValues> = HashMap::default();
+            let mut process_id_process_mapping: HashMap<&String, ProcWidgetData> =
+                HashMap::default();
+            let mut process_id_distinct_values: HashMap<&String, DistinctValues> =
+                HashMap::default();
+
+            #[cfg(target_os = "linux")]
+            let mut thread_maps = self
+                .threads_enabled
+                .then(|| (HashMap::default(), HashMap::default()));
 
             for process in filtered_iter {
                 let id = if is_using_command {
@@ -974,6 +985,31 @@ impl ProcWidgetState {
                 } else {
                     &process.name
                 };
+
+                // For Linux, we do a separate thread vs process mapping to avoid grouping them together.
+                #[cfg(target_os = "linux")]
+                let (id_process_mapping, id_distinct_values) = if process.process_type.is_thread() {
+                    if let Some((thread_id_process_mapping, thread_id_distinct_values)) =
+                        thread_maps.as_mut()
+                    {
+                        (thread_id_process_mapping, thread_id_distinct_values)
+                    } else {
+                        (
+                            &mut process_id_process_mapping,
+                            &mut process_id_distinct_values,
+                        )
+                    }
+                } else {
+                    (
+                        &mut process_id_process_mapping,
+                        &mut process_id_distinct_values,
+                    )
+                };
+                #[cfg(not(target_os = "linux"))]
+                let (id_process_mapping, id_distinct_values) = (
+                    &mut process_id_process_mapping,
+                    &mut process_id_distinct_values,
+                );
                 let pid = process.pid;
 
                 if let Some(entry) = id_pid_map.get_mut(id) {
@@ -1057,13 +1093,27 @@ impl ProcWidgetState {
                 }
             }
 
-            for (id, distinct_values) in id_distinct_values {
-                if let Some(pwd) = id_process_mapping.get_mut(id) {
+            for (id, distinct_values) in process_id_distinct_values {
+                if let Some(pwd) = process_id_process_mapping.get_mut(id) {
                     distinct_values.apply(pwd);
                 }
             }
 
-            id_process_mapping.into_values().collect()
+            // If we have a separate thread map, fold it in here.
+            #[cfg(target_os = "linux")]
+            let mut grouped = process_id_process_mapping.into_values().collect_vec();
+            #[cfg(not(target_os = "linux"))]
+            let grouped = process_id_process_mapping.into_values().collect_vec();
+            #[cfg(target_os = "linux")]
+            if let Some((mut thread_id_process_mapping, thread_id_distinct_values)) = thread_maps {
+                for (id, distinct_values) in thread_id_distinct_values {
+                    if let Some(pwd) = thread_id_process_mapping.get_mut(id) {
+                        distinct_values.apply(pwd);
+                    }
+                }
+                grouped.extend(thread_id_process_mapping.into_values());
+            }
+            grouped
         } else {
             filtered_iter
                 .map(|process| ProcWidgetData::from_data(process, is_using_command, is_mem_percent))
@@ -2398,6 +2448,51 @@ mod test {
         assert_eq!(get_pid(&grouped, 3).user, MergedValue::Many(3));
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_grouping_linux_thread_separation() {
+        let columns = [
+            ProcWidgetColumn::PidOrCount,
+            ProcWidgetColumn::ProcNameOrCommand,
+            ProcWidgetColumn::TotalMem,
+        ];
+        let mut state = init_default_state(&columns);
+        state.mode = ProcWidgetMode::Grouped;
+        state.threads_enabled = true;
+
+        let process_harvest = BTreeMap::from([
+            (
+                1,
+                ProcessHarvest {
+                    pid: 1,
+                    name: "same".into(),
+                    mem_usage: 100,
+                    process_type: ProcessType::Regular,
+                    ..Default::default()
+                },
+            ),
+            (
+                2,
+                ProcessHarvest {
+                    pid: 2,
+                    parent_pid: Some(1),
+                    name: "same".into(),
+                    mem_usage: 200,
+                    process_type: ProcessType::ProcessThread,
+                    ..Default::default()
+                },
+            ),
+        ]);
+
+        let grouped = state.get_normal_data(&process_harvest);
+        assert_eq!(grouped.len(), 2);
+        assert_eq!(get_pid(&grouped, 1).num_similar, 1);
+        assert_eq!(get_pid(&grouped, 2).num_similar, 1);
+        assert_eq!(get_pid(&grouped, 1).total_mem_bytes(), 100);
+        assert_eq!(get_pid(&grouped, 2).total_mem_bytes(), 200);
+        assert_eq!(state.id_pid_map.get("same"), Some(&vec![1, 2]));
+    }
+
     /// Previously forgot to add these when grouping, this is a regression
     /// test for that :/
     #[test]
@@ -2566,9 +2661,26 @@ mod test {
         process_data.orphan_pids = vec![1];
 
         state.mode = ProcWidgetMode::Grouped;
+        #[cfg(target_os = "linux")]
+        {
+            state.threads_enabled = true;
+        }
         let grouped = state.get_normal_data(&process_data.process_harvest);
-        assert_eq!(grouped.len(), 1);
-        assert_eq!(grouped[0].num_threads, Some(7));
+        #[cfg(target_os = "linux")]
+        {
+            assert_eq!(grouped.len(), 2);
+            let process_group = grouped.iter().find(|process| process.pid == 1).unwrap();
+            let thread_group = grouped.iter().find(|process| process.pid == 10).unwrap();
+            assert_eq!(process_group.num_similar, 2);
+            assert_eq!(process_group.num_threads, Some(7));
+            assert_eq!(thread_group.num_similar, 2);
+            assert_eq!(thread_group.num_threads, Some(0));
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            assert_eq!(grouped.len(), 1);
+            assert_eq!(grouped[0].num_threads, Some(7));
+        }
 
         let mut tree_collapsed = TreeCollapsed::new(false);
         tree_collapsed.collapse(1);
