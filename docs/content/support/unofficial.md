@@ -14,3 +14,8 @@ Unofficially supported platforms known to compile/work:
 
 If you encounter any issues, see the [troubleshooting page](../troubleshooting.md) or open an issue/discussion on
 GitHub - though as mentioned, unsupported platforms may go unfixed.
+
+## Android
+
+Note that Android support is quite limited at the moment - it builds, but most widgets probably don't work fully/as
+intended.
