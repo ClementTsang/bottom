@@ -290,6 +290,7 @@ impl DataCollector {
     pub(crate) fn get_processes(&mut self) -> CollectionResult<Vec<ProcessHarvest>> {
         cfg_select! {
             target_os = "linux" => {
+                // TODO: Preserve sub-second precision, as truncating the interval skews process I/O rates.
                 let time_diff = self
                     .data
                     .collection_time

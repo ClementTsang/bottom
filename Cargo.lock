@@ -1833,9 +1833,9 @@ dependencies = [
 
 [[package]]
 name = "timeless"
-version = "0.1.2"
+version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "35ce46e6d169e5d792f81ec3ae93d27613326ac671ce38a92d3474e32937958c"
+checksum = "4d3505307988343afee58524dab10e178f3ce4186daf095d0efc373a2aa4e0c4"
 
 [[package]]
 name = "toml_datetime"
