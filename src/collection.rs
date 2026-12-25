@@ -372,7 +372,7 @@ impl DataCollector {
 
         // sysinfo is used on non-Linux systems for the following:
         // - Processes (users list as well for Windows)
-        // - Disks (Windows/FreeBSD)
+        // - Disks (Windows, FreeBSD, and Android)
         // - Temperatures and temperature components list.
         #[cfg(not(target_os = "linux"))]
         {
@@ -403,7 +403,7 @@ impl DataCollector {
                 }
             }
 
-            #[cfg(any(target_os = "windows", target_os = "freebsd"))]
+            #[cfg(any(target_os = "windows", target_os = "freebsd", target_os = "android"))]
             if self.widgets_to_harvest.use_disk {
                 if self.should_run_less_routine_tasks {
                     self.sys.disks.refresh(true);
