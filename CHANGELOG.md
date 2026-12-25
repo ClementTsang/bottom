@@ -20,6 +20,16 @@ That said, these are more guidelines rather than hard rules, though the project 
 
 ---
 
+## 0.16.1/0.17.0 - Unreleased
+
+### Features
+
+### Changes
+
+### Bug Fixes
+
+- [#2407](https://github.com/ClementTsang/bottom/pull/2407): Fix missing disk refresh for Android.
+
 ## 0.16.0 - 2026-12-24 ❄️🎄
 
 ### Features
