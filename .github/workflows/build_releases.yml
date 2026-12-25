@@ -201,6 +201,14 @@ jobs:
           toolchain: ${{ matrix.info.rust || env.RUST_VERSION }}
           target: ${{ matrix.info.target }}
 
+      - name: Check current macOS deployment target
+        if: endsWith(matrix.info.target, '-apple-darwin')
+        shell: bash
+        run: |
+          # Currently this should be unused, though if it's set elsewhere then print it just in case.
+          echo "MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-unset}"
+          rustc --print=deployment-target --target "${{ matrix.info.target }}"
+
       - name: Set up Rust toolchain (non-GitHub container)
         if: matrix.info.container != ''
         shell: bash
