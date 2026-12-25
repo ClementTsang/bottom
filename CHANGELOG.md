@@ -20,14 +20,11 @@ That said, these are more guidelines rather than hard rules, though the project 
 
 ---
 
-## 0.16.1/0.17.0 - Unreleased
-
-### Features
-
-### Changes
+## 0.16.1 - 2026-12-25 ☃️
 
 ### Bug Fixes
 
+- [#2406](https://github.com/ClementTsang/bottom/pull/2406): Bump sysinfo to 0.40.5, fixing macOS builds not working on older versions of macOS.
 - [#2407](https://github.com/ClementTsang/bottom/pull/2407): Fix missing disk refresh for Android.
 
 ## 0.16.0 - 2026-12-24 ❄️🎄
