@@ -319,10 +319,10 @@ impl ProcessKillDialog {
         const MAX_KEY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
 
         match c {
-            'h' => self.on_left_key(),
-            'j' => self.on_down_key(),
-            'k' => self.on_up_key(),
-            'l' => self.on_right_key(),
+            'h' | 'H' => self.on_left_key(),
+            'j' | 'J' => self.on_down_key(),
+            'k' | 'K' => self.on_up_key(),
+            'l' | 'L' => self.on_right_key(),
             '0'..='9' => {
                 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
                 if let Some(value) = c.to_digit(10)

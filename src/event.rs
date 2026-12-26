@@ -84,7 +84,7 @@ pub fn handle_key_event_or_break(
     } else {
         // Otherwise, track the modifier as well...
         if let KeyModifiers::ALT = event.modifiers {
-            match event.code {
+            match lowercase_char_code(event.code) {
                 KeyCode::Char('c') | KeyCode::Char('C') => app.toggle_ignore_case(),
                 KeyCode::Char('w') | KeyCode::Char('W') => app.toggle_search_whole_word(),
                 KeyCode::Char('r') | KeyCode::Char('R') => app.toggle_search_regex(),
@@ -93,11 +93,11 @@ pub fn handle_key_event_or_break(
                 _ => {}
             }
         } else if let KeyModifiers::CONTROL = event.modifiers {
-            if event.code == KeyCode::Char('c') {
+            if lowercase_char_code(event.code) == KeyCode::Char('c') {
                 return true;
             }
 
-            match event.code {
+            match lowercase_char_code(event.code) {
                 KeyCode::Char('f') => app.on_slash(),
                 KeyCode::Left => app.move_widget_selection(&WidgetDirection::Left),
                 KeyCode::Right => app.move_widget_selection(&WidgetDirection::Right),
@@ -136,4 +136,30 @@ pub fn handle_key_event_or_break(
     }
 
     false
+}
+
+/// Lowercase a character key code, leaving other codes untouched.
+///
+/// Used for Ctrl/Alt combinations so they keep working with Caps Lock on
+/// (e.g. Ctrl+C still quits); none of those combinations distinguish
+/// between the upper- and lowercase form of a letter.
+fn lowercase_char_code(code: KeyCode) -> KeyCode {
+    match code {
+        KeyCode::Char(c) => KeyCode::Char(c.to_ascii_lowercase()),
+        other => other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lowercase_char_code_only_affects_letters() {
+        assert_eq!(lowercase_char_code(KeyCode::Char('C')), KeyCode::Char('c'));
+        assert_eq!(lowercase_char_code(KeyCode::Char('c')), KeyCode::Char('c'));
+        assert_eq!(lowercase_char_code(KeyCode::Char('1')), KeyCode::Char('1'));
+        assert_eq!(lowercase_char_code(KeyCode::Left), KeyCode::Left);
+        assert_eq!(lowercase_char_code(KeyCode::Esc), KeyCode::Esc);
+    }
 }
