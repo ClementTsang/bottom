@@ -314,6 +314,26 @@ mod tests {
     }
 
     #[test]
+    fn refuses_to_kill_when_creation_time_does_not_match() {
+        let mut child = TestChild::spawn();
+        let pid = child.0.id() as Pid;
+        let creation_time =
+            get_process_creation_time(pid).expect("the test child creation time should be read");
+
+        let error = kill_process_given_pid(pid, creation_time ^ 1)
+            .expect_err("a mismatched creation time should prevent termination");
+        assert!(error.to_string().contains("process ID was reused"));
+        assert!(
+            child
+                .0
+                .try_wait()
+                .expect("the test child status should be readable")
+                .is_none(),
+            "the child should still be running after the kill is rejected"
+        );
+    }
+
+    #[test]
     fn debug_privilege_path_requires_an_elevated_administrator() {
         let mut child = TestChild::spawn();
         match open_process_with_debug_privilege(
