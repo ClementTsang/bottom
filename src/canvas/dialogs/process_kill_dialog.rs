@@ -654,7 +654,7 @@ impl ProcessKillDialog {
                         self.state = ProcessKillDialogState::Error {
                             process_name,
                             pid: Some(pid),
-                            err: format!("Could not verify process identity: {err}"),
+                            err: format!("Could not get process details: {err:#}"),
                         };
                         return;
                     }
