@@ -192,9 +192,16 @@ pub(crate) enum ButtonState {
 }
 
 #[derive(Debug)]
+pub(crate) struct ProcessKillTarget {
+    pub pid: Pid,
+    #[cfg(target_os = "windows")]
+    pub creation_time: u64,
+}
+
+#[derive(Debug)]
 struct ProcessKillSelectingInner {
     process_name: String,
-    pids: Vec<Pid>,
+    targets: Vec<ProcessKillTarget>,
     button_state: ButtonState,
 }
 
@@ -240,14 +247,7 @@ impl ProcessKillDialog {
         if let ProcessKillDialogState::Selecting(state) = current {
             let process_name = state.process_name;
             let button_state = state.button_state;
-            #[cfg(any(
-                target_os = "linux",
-                target_os = "macos",
-                target_os = "freebsd",
-                target_os = "netbsd",
-                target_os = "windows"
-            ))]
-            let pids = state.pids;
+            let targets = state.targets;
 
             match button_state {
                 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
@@ -259,11 +259,13 @@ impl ProcessKillDialog {
                     {
                         let signal = get_signal_from_index(selected);
 
-                        for pid in pids {
-                            if let Err(err) = process_killer::kill_process_given_pid(pid, signal) {
+                        for target in targets {
+                            if let Err(err) =
+                                process_killer::kill_process_given_pid(target.pid, signal)
+                            {
                                 self.state = ProcessKillDialogState::Error {
                                     process_name,
-                                    pid: Some(pid),
+                                    pid: Some(target.pid),
                                     err: err.to_string(),
                                 };
                                 return;
@@ -277,11 +279,14 @@ impl ProcessKillDialog {
                             target_os = "windows" => {
                                 use crate::utils::process_killer;
 
-                                for pid in pids {
-                                    if let Err(err) = process_killer::kill_process_given_pid(pid) {
+                                for target in targets {
+                                    if let Err(err) = process_killer::kill_process_given_pid(
+                                        target.pid,
+                                        target.creation_time,
+                                    ) {
                                         self.state = ProcessKillDialogState::Error {
                                             process_name,
-                                            pid: Some(pid),
+                                            pid: Some(target.pid),
                                             err: err.to_string(),
                                         };
                                         break;
@@ -296,15 +301,15 @@ impl ProcessKillDialog {
                             ) => {
                                 use crate::utils::process_killer;
 
-                                for pid in pids {
+                                for target in targets {
                                     // Send a SIGTERM by default.
                                     if let Err(err) = process_killer::kill_process_given_pid(
-                                        pid,
+                                        target.pid,
                                         DEFAULT_KILL_SIGNAL,
                                     ) {
                                         self.state = ProcessKillDialogState::Error {
                                             process_name,
-                                            pid: Some(pid),
+                                            pid: Some(target.pid),
                                             err: err.to_string(),
                                         };
                                         break;
@@ -635,9 +640,37 @@ impl ProcessKillDialog {
             return;
         }
 
+        #[cfg(target_os = "windows")]
+        let targets = {
+            use crate::utils::process_killer;
+
+            let mut targets = Vec::with_capacity(pids.len());
+            for pid in pids {
+                match process_killer::get_process_creation_time(pid) {
+                    Ok(creation_time) => {
+                        targets.push(ProcessKillTarget { pid, creation_time });
+                    }
+                    Err(err) => {
+                        self.state = ProcessKillDialogState::Error {
+                            process_name,
+                            pid: Some(pid),
+                            err: format!("Could not verify process identity: {err}"),
+                        };
+                        return;
+                    }
+                }
+            }
+            targets
+        };
+        #[cfg(not(target_os = "windows"))]
+        let targets = pids
+            .into_iter()
+            .map(|pid| ProcessKillTarget { pid })
+            .collect();
+
         self.state = ProcessKillDialogState::Selecting(ProcessKillSelectingInner {
             process_name,
-            pids,
+            targets,
             button_state,
         });
     }
@@ -665,7 +698,7 @@ impl ProcessKillDialog {
     ) {
         let ProcessKillSelectingInner {
             process_name,
-            pids,
+            targets,
             button_state,
             ..
         } = state;
@@ -674,19 +707,36 @@ impl ProcessKillDialog {
         let text = {
             const MAX_PROCESS_NAME_WIDTH: usize = 20;
 
-            if let Some(first_pid) = pids.first() {
+            if let Some(first_target) = targets.first() {
                 let truncated_process_name =
                     unicode_ellipsis::truncate_str(process_name, MAX_PROCESS_NAME_WIDTH);
 
-                let text = if pids.len() > 1 {
-                    Line::from(format!(
-                        "Kill {} processes with the name '{}'? Press ENTER to confirm.",
-                        pids.len(),
-                        truncated_process_name
-                    ))
+                let text = if targets.len() > 1 {
+                    #[cfg(target_os = "windows")]
+                    {
+                        let pid_list = targets
+                            .iter()
+                            .map(|target| target.pid.to_string())
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        Line::from(format!(
+                            "Kill {} processes named '{}'? PIDs: {pid_list}. Press ENTER to confirm.",
+                            targets.len(),
+                            truncated_process_name
+                        ))
+                    }
+                    #[cfg(not(target_os = "windows"))]
+                    {
+                        Line::from(format!(
+                            "Kill {} processes with the name '{}'? Press ENTER to confirm.",
+                            targets.len(),
+                            truncated_process_name
+                        ))
+                    }
                 } else {
                     Line::from(format!(
-                        "Kill process '{truncated_process_name}' with PID {first_pid}? Press ENTER to confirm."
+                        "Kill process '{truncated_process_name}' with PID {}? Press ENTER to confirm.",
+                        first_target.pid
                     ))
                 };
 
