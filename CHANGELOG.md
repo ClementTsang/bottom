@@ -24,6 +24,8 @@ That said, these are more guidelines rather than hard rules, though the project 
 
 ### Features
 
+- [#2415⁠](https://github.com/ClementTsang/bottom/pull/2415): Pull in disk counter Linux code for Android build targets.
+
 ### Changes
 
 ### Bug Fixes
