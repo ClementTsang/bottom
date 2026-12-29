@@ -26,6 +26,14 @@ cfg_select! {
         mod unix;
         pub(crate) use self::unix::*;
     }
+    target_os = "android" => {
+        mod other;
+        pub(crate) use self::other::*;
+
+        #[path = "disks/unix/linux/counters.rs"]
+        mod android_io_counters;
+        use self::android_io_counters::io_stats;
+    }
     _ => {
         mod other;
         pub(crate) use self::other::*;
@@ -62,12 +70,11 @@ pub struct IoData {
 pub type IoHarvest = HashMap<String, Option<IoData>>;
 
 cfg_select! {
-    any(target_os = "linux", target_os = "macos", target_os = "windows") => {
+    any(target_os = "linux", target_os = "macos", target_os = "windows", target_os = "android") => {
         mod io_counters;
         pub use io_counters::IoCounters;
 
         use crate::collection::DataCollector;
-
         /// Returns the I/O usage of certain mount points.
         pub fn get_io_usage(_collector: &DataCollector) -> anyhow::Result<IoHarvest> {
             let mut io_hash: HashMap<String, Option<IoData>> = HashMap::default();

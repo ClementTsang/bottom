@@ -85,7 +85,7 @@ pub fn io_stats() -> anyhow::Result<Vec<IoCounters>> {
         }
     }
 
-    #[cfg(feature = "zfs")]
+    #[cfg(all(feature = "zfs", target_os = "linux"))]
     {
         use crate::collection::disks::zfs_io_counters;
         if let Ok(mut zfs_io) = zfs_io_counters::zfs_io_stats() {
