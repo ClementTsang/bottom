@@ -115,11 +115,19 @@ pub struct DataFilters {
     pub net_filter: Option<Filter>,
 }
 
+/// A text field that character keys are typed into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextField {
+    ProcSearch,
+    HelpSearch,
+}
+
 #[derive(Clone, Copy)]
 pub struct TerminalFeatures {
     pub bracketed_paste_enabled: bool,
     pub mouse_capture_enabled: bool,
     pub custom_name_enabled: bool,
+    pub kitty_keyboard_enabled: bool,
 }
 
 impl Default for TerminalFeatures {
@@ -128,6 +136,7 @@ impl Default for TerminalFeatures {
             bracketed_paste_enabled: true,
             mouse_capture_enabled: true,
             custom_name_enabled: false,
+            kitty_keyboard_enabled: false,
         }
     }
 }
@@ -345,10 +354,28 @@ impl App {
         )
     }
 
-    pub fn is_in_any_search(&self) -> bool {
-        // TODO: This is really hacky, but is fine until we do some smarter
-        // things like putting event catching at a per-widget/dialog state.
-        self.is_in_search_widget() || (self.help_dialog_state.is_help_searching())
+    /// The current text field if we are currently in a text field; if not,
+    /// returns [`None`].
+    pub fn current_text_field(&self) -> Option<TextField> {
+        if !self.ignore_normal_keybinds()
+            && self.is_in_search_widget()
+            && self
+                .states
+                .proc_state
+                .get_widget_state(self.current_widget.widget_id - 1)
+                .is_some_and(|state| state.is_search_enabled())
+        {
+            Some(TextField::ProcSearch)
+        } else if !self.command_dialog.is_open() && self.help_dialog_state.is_help_searching() {
+            Some(TextField::HelpSearch)
+        } else {
+            None
+        }
+    }
+
+    /// Whether we are currently inside a text field.
+    pub fn is_in_text_field(&self) -> bool {
+        self.current_text_field().is_some()
     }
 
     fn reset_multi_tap_keys(&mut self) {
@@ -1009,16 +1036,12 @@ impl App {
         }
         self.last_key_press = now;
 
-        if !self.ignore_normal_keybinds() {
-            if let BottomWidgetType::ProcSearch = self.current_widget.widget_type {
-                let is_in_search_widget = self.is_in_search_widget();
+        match self.current_text_field() {
+            Some(TextField::ProcSearch) => {
                 if let Some(proc_widget_state) = self
                     .states
                     .proc_state
-                    .widget_states
-                    .get_mut(&(self.current_widget.widget_id - 1))
-                    && is_in_search_widget
-                    && proc_widget_state.is_search_enabled()
+                    .get_mut_widget_state(self.current_widget.widget_id - 1)
                 {
                     proc_widget_state
                         .proc_search
@@ -1027,10 +1050,22 @@ impl App {
                         .insert_char(caught_char);
 
                     proc_widget_state.update_query();
-
-                    return;
                 }
+
+                return;
             }
+            Some(TextField::HelpSearch) => {
+                self.help_dialog_state
+                    .search_input_state
+                    .insert_char(caught_char);
+                self.is_force_redraw = true;
+
+                return;
+            }
+            None => {}
+        }
+
+        if !self.ignore_normal_keybinds() {
             self.handle_char(caught_char);
         } else if self.command_dialog.is_open() {
             match caught_char {
@@ -1038,31 +1073,27 @@ impl App {
                 _ => self.reset_multi_tap_keys(),
             }
         } else if self.help_dialog_state.is_showing_help {
-            if self.help_dialog_state.is_searching() {
-                self.help_dialog_state
-                    .search_input_state
-                    .insert_char(caught_char);
-                self.is_force_redraw = true;
-            } else {
-                match caught_char {
-                    '1'..='9' => {
-                        let potential_index = caught_char.to_digit(10);
-                        if let Some(potential_index) = potential_index {
-                            let potential_index = potential_index as usize;
-                            if (potential_index) < self.help_dialog_state.index_shortcuts.len() {
-                                self.help_scroll_to_or_max(
-                                    self.help_dialog_state.index_shortcuts[potential_index],
-                                );
-                            }
+            // We checked the help dialog search state above.
+            // TODO: When we refactor things make sure to move both things!
+
+            match caught_char {
+                '1'..='9' => {
+                    let potential_index = caught_char.to_digit(10);
+                    if let Some(potential_index) = potential_index {
+                        let potential_index = potential_index as usize;
+                        if (potential_index) < self.help_dialog_state.index_shortcuts.len() {
+                            self.help_scroll_to_or_max(
+                                self.help_dialog_state.index_shortcuts[potential_index],
+                            );
                         }
                     }
-                    'j' | 'k' | 'g' | 'G' => self.handle_char(caught_char),
-                    '/' => {
-                        self.help_dialog_state.open_search();
-                        self.is_force_redraw = true;
-                    }
-                    _ => {}
                 }
+                'j' | 'k' | 'g' | 'G' => self.handle_char(caught_char),
+                '/' => {
+                    self.help_dialog_state.open_search();
+                    self.is_force_redraw = true;
+                }
+                _ => {}
             }
         } else if self.process_kill_dialog.is_open() {
             self.process_kill_dialog.on_char(caught_char);
@@ -2554,5 +2585,100 @@ impl App {
 
             proc_widget_state.update_query();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::*;
+    use crate::{
+        args::BottomArgs,
+        options::{Config, init_app},
+    };
+
+    fn create_simple_app() -> App {
+        let args = BottomArgs::parse_from(["btm", "--default_widget_type", "proc"]);
+        init_app(args, Config::default()).unwrap().0
+    }
+
+    fn type_chars(app: &mut App, text: &str) {
+        for c in text.chars() {
+            app.on_char_key(c);
+        }
+    }
+
+    fn proc_search_query(app: &App) -> &str {
+        app.states
+            .proc_state
+            .get_widget_state(app.current_widget.widget_id - 1)
+            .unwrap()
+            .proc_search
+            .search_state
+            .input_field_state
+            .current_query()
+    }
+
+    #[test]
+    fn no_text_field_by_default() {
+        let app = create_simple_app();
+
+        assert_eq!(app.current_widget.widget_type, BottomWidgetType::Proc);
+        assert_eq!(app.current_text_field(), None);
+        assert!(!app.is_in_text_field());
+    }
+
+    #[test]
+    fn proc_search_is_a_text_field() {
+        let mut app = create_simple_app();
+
+        app.on_char_key('/');
+        assert_eq!(app.current_text_field(), Some(TextField::ProcSearch));
+        assert!(app.is_in_text_field());
+
+        // These are keybinds outside of a text field (e.g. `dd` kills a process).
+        type_chars(&mut app, "ddJ?");
+        assert_eq!(proc_search_query(&app), "ddJ?");
+        assert!(!app.process_kill_dialog.is_open());
+        assert!(!app.help_dialog_state.is_showing_help);
+        assert_eq!(app.current_text_field(), Some(TextField::ProcSearch));
+
+        app.on_esc();
+        assert_eq!(app.current_widget.widget_type, BottomWidgetType::Proc);
+        assert_eq!(app.current_text_field(), None);
+    }
+
+    #[test]
+    fn proc_search_is_not_a_text_field_under_a_dialog() {
+        let mut app = create_simple_app();
+
+        app.on_char_key('/');
+        app.help_dialog_state.is_showing_help = true;
+
+        assert_eq!(app.current_widget.widget_type, BottomWidgetType::ProcSearch);
+        assert_eq!(app.current_text_field(), None);
+    }
+
+    #[test]
+    fn help_search_is_a_text_field() {
+        let mut app = create_simple_app();
+
+        app.on_char_key('?');
+        assert!(app.help_dialog_state.is_showing_help);
+        assert_eq!(app.current_text_field(), None);
+
+        app.on_char_key('/');
+        assert_eq!(app.current_text_field(), Some(TextField::HelpSearch));
+
+        type_chars(&mut app, "jk1");
+        assert_eq!(
+            app.help_dialog_state.search_input_state.current_query(),
+            "jk1"
+        );
+
+        app.on_esc();
+        assert!(app.help_dialog_state.is_showing_help);
+        assert_eq!(app.current_text_field(), None);
     }
 }

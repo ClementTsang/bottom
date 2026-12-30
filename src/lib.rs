@@ -118,11 +118,42 @@ fn cleanup_terminal(
     }
 }
 
-/// Check and report to the user if the current environment is not a terminal.
-fn check_if_terminal() {
+/// Whether to enable the keyboard enhancement flags to report all keys. Required
+/// for Caps Lock detection via Kitty protocol.
+fn build_keyboard_enhancement_flags(report_all_keys: bool) -> KeyboardEnhancementFlags {
+    if report_all_keys {
+        KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+            | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES
+            | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
+    } else {
+        KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+    }
+}
+
+/// Report all keys as escape codes while keys are used as keybinds, if the
+/// terminal supports the kitty keyboard protocol. Only changes the flags if
+/// text entry started or stopped.
+fn update_keyboard_enhancement_flags(
+    terminal: &mut Terminal<CrosstermBackend<Stdout>>, app: &App, was_in_text_field: bool,
+) {
+    let is_in_text_field = app.is_in_text_field();
+
+    if app.terminal_features.kitty_keyboard_enabled && is_in_text_field != was_in_text_field {
+        let _ = execute!(
+            terminal.backend_mut(),
+            PopKeyboardEnhancementFlags,
+            PushKeyboardEnhancementFlags(build_keyboard_enhancement_flags(!is_in_text_field))
+        );
+    }
+}
+
+/// Check and report to the user via stderr if the current environment is not a
+/// terminal. Returns whether it is a terminal as well.
+fn check_if_terminal() -> bool {
     use crossterm::tty::IsTty;
 
-    if !stdout().is_tty() {
+    let is_tty = stdout().is_tty();
+    if !is_tty {
         eprintln!(
             "Warning: bottom is not being output to a terminal. Things might not work properly."
         );
@@ -130,6 +161,8 @@ fn check_if_terminal() {
         stderr().flush().expect("should succeed in flushing stderr");
         thread::sleep(Duration::from_secs(1));
     }
+
+    is_tty
 }
 
 /// This manually resets stdout back to normal state; you probably only want to
@@ -354,7 +387,7 @@ pub fn start_bottom(enable_error_hook: &mut bool) -> anyhow::Result<()> {
     let mut painter = canvas::Painter::init(widget_layout, styling)?;
 
     // Check if the current environment is in a terminal.
-    check_if_terminal();
+    let is_terminal = check_if_terminal();
 
     let cancellation_token = Arc::new(CancellationToken::default());
     let (sender, receiver) = mpsc::channel();
@@ -370,6 +403,14 @@ pub fn start_bottom(enable_error_hook: &mut bool) -> anyhow::Result<()> {
         app.filters.clone(),
         app.used_widgets,
     );
+
+    // This must be checked before the input thread starts, as the query reads
+    // the terminal's response from the same input.
+    let kitty_keyboard_enabled = is_terminal
+        && matches!(
+            crossterm::terminal::supports_keyboard_enhancement(),
+            Ok(true)
+        );
 
     // Set up the input handling loop thread.
     let _input_thread = create_input_thread(
@@ -418,9 +459,10 @@ pub fn start_bottom(enable_error_hook: &mut bool) -> anyhow::Result<()> {
     }
 
     // I think it's fine to just swallow the error here.
+    terminal_features.kitty_keyboard_enabled = kitty_keyboard_enabled;
     let _ = execute!(
         stdout_val,
-        PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
+        PushKeyboardEnhancementFlags(build_keyboard_enhancement_flags(kitty_keyboard_enabled))
     );
 
     execute!(stdout_val, EnterAlternateScreen)?;
@@ -482,14 +524,20 @@ pub fn start_bottom(enable_error_hook: &mut bool) -> anyhow::Result<()> {
                     try_drawing(&mut terminal, &mut app, &mut painter)?;
                 }
                 BottomEvent::KeyInput(event) => {
+                    // We collect this before handling the event since it can mutate after.
+                    let was_in_text_field = app.is_in_text_field();
                     if handle_key_event_or_break(event, &mut app, &collection_thread_ctrl_sender) {
                         break;
                     }
+                    update_keyboard_enhancement_flags(&mut terminal, &app, was_in_text_field);
                     app.update_data();
                     try_drawing(&mut terminal, &mut app, &mut painter)?;
                 }
                 BottomEvent::MouseInput(event) => {
+                    // We collect this before handling the event since it can mutate after.
+                    let was_in_text_field = app.is_in_text_field();
                     handle_mouse_event(event, &mut app);
+                    update_keyboard_enhancement_flags(&mut terminal, &app, was_in_text_field);
                     app.update_data();
                     try_drawing(&mut terminal, &mut app, &mut painter)?;
                 }
