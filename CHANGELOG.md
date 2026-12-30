@@ -25,12 +25,15 @@ That said, these are more guidelines rather than hard rules, though the project 
 ### Features
 
 - [#2415⁠](https://github.com/ClementTsang/bottom/pull/2415): Pull in disk counter Linux code for Android build targets.
+- [#2416](https://github.com/ClementTsang/bottom/pull/2416): Improve NetBSD support.
 
 ### Changes
 
 ### Bug Fixes
 
 ### Other
+
+- [#2401](https://github.com/ClementTsang/bottom/pull/2401): Update CI Rust version to 1.101.0.
 
 ## 0.16.1 - 2026-12-25 ☃️
 

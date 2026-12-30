@@ -781,6 +781,15 @@ impl DataCollector {
 
     /// Returns the total memory of the system.
     #[inline]
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "android",
+        target_os = "ios"
+    ))]
     fn total_memory(&self) -> u64 {
         if let Some(memory) = &self.data.memory {
             memory.total_bytes.get()
