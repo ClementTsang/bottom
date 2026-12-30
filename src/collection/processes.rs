@@ -1,8 +1,17 @@
 //! Data collection for processes.
 //!
 //! For Linux, this is handled by a custom set of functions.
-//! For Windows, macOS, FreeBSD, Android, and Linux, this is handled by sysinfo.
+//! For Windows, macOS, FreeBSD, NetBSD, Android, and Linux, this is handled by sysinfo.
 
+#[cfg(any(
+    target_os = "linux",
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "android",
+    target_os = "ios"
+))]
 use sysinfo::ProcessStatus;
 
 cfg_select! {
@@ -22,7 +31,7 @@ cfg_select! {
         pub mod freebsd;
         pub(crate) use self::freebsd::*;
     }
-    unix => {
+    any(target_os = "netbsd", target_os = "android", target_os = "ios") => {
         pub(crate) struct GenericProcessExt;
         impl UnixProcessExt for GenericProcessExt {}
     }
@@ -303,6 +312,7 @@ impl DataCollector {
                 target_os = "macos",
                 target_os = "windows",
                 target_os = "android",
+                target_os = "netbsd",
                 target_os = "ios"
             ) => sysinfo_process_data(self),
             _ => Err(crate::collection::error::CollectionError::Unsupported),
@@ -311,6 +321,15 @@ impl DataCollector {
 }
 
 /// Pulled from [`ProcessStatus::to_string`] to avoid an alloc.
+#[cfg(any(
+    target_os = "linux",
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "android",
+    target_os = "ios"
+))]
 pub(super) fn process_status_str(status: ProcessStatus) -> &'static str {
     cfg_select! {
         target_os = "linux" => match status {
@@ -347,6 +366,16 @@ pub(super) fn process_status_str(status: ProcessStatus) -> &'static str {
             ProcessStatus::Zombie => "Zombie",
             ProcessStatus::Dead => "Dead",
             ProcessStatus::LockBlocked => "LockBlocked",
+            _ => "Unknown",
+        },
+        target_os = "netbsd" => match status {
+            ProcessStatus::Idle => "Idle",
+            ProcessStatus::Run => "Runnable",
+            ProcessStatus::Sleep => "Sleeping",
+            ProcessStatus::Stop => "Stopped",
+            ProcessStatus::Zombie => "Zombie",
+            ProcessStatus::Tracing => "Tracing",
+            ProcessStatus::Suspended => "Suspended",
             _ => "Unknown",
         },
         _ => "Unknown",

@@ -59,7 +59,12 @@ pub fn kill_process_given_pid(pid: Pid) -> anyhow::Result<()> {
 }
 
 /// Kills a process, given a PID, for UNIX.
-#[cfg(unix)]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "netbsd"
+))]
 pub fn kill_process_given_pid(pid: Pid, signal: usize) -> anyhow::Result<()> {
     // SAFETY: the signal should be valid, and we act properly on an error (exit
     // code not 0).

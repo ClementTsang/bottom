@@ -165,6 +165,9 @@ cfg_select! {
             "33: LIBRT",
         ];
     }
+    target_os = "netbsd" => {
+        const DEFAULT_KILL_SIGNAL: usize = 15;
+    }
     _ => {}
 }
 
@@ -237,6 +240,13 @@ impl ProcessKillDialog {
         if let ProcessKillDialogState::Selecting(state) = current {
             let process_name = state.process_name;
             let button_state = state.button_state;
+            #[cfg(any(
+                target_os = "linux",
+                target_os = "macos",
+                target_os = "freebsd",
+                target_os = "netbsd",
+                target_os = "windows"
+            ))]
             let pids = state.pids;
 
             match button_state {
@@ -278,7 +288,12 @@ impl ProcessKillDialog {
                                     }
                                 }
                             }
-                            any(target_os = "linux", target_os = "macos", target_os = "freebsd") => {
+                            any(
+                                target_os = "linux",
+                                target_os = "macos",
+                                target_os = "freebsd",
+                                target_os = "netbsd"
+                            ) => {
                                 use crate::utils::process_killer;
 
                                 for pid in pids {

@@ -5,7 +5,16 @@ mod user_table;
 pub use user_table::*;
 
 cfg_select! {
-    all(target_family = "unix", not(target_os = "linux")) => {
+    all(
+        target_family = "unix",
+        any(
+            target_os = "macos",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "android",
+            target_os = "ios"
+        )
+    ) => {
         mod process_ext;
         pub(crate) use process_ext::*;
 

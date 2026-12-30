@@ -1,4 +1,4 @@
-//! Shared process data harvesting code from macOS and FreeBSD via sysinfo.
+//! Shared process data harvesting code from macOS, FreeBSD, and NetBSD via sysinfo.
 
 use std::{io, time::Duration};
 
@@ -22,7 +22,10 @@ fn get_nice(pid: Pid) -> i32 {
     cfg_select! {
         target_os = "freebsd" => unsafe { libc::getpriority(libc::PRIO_PROCESS, pid) },
         target_os = "macos" => unsafe { libc::getpriority(libc::PRIO_PROCESS, pid as u32) },
-        _ => 0,
+        _ => {
+            let _ = pid;
+            0
+        },
     }
 }
 
@@ -70,7 +73,10 @@ fn get_priority(pid: Pid) -> i32 {
                 0
             }
         }
-        _ => 0,
+        _ => {
+            let _ = pid;
+            0
+        },
     }
 }
 
@@ -292,6 +298,19 @@ fn convert_process_status_to_char(status: ProcessStatus) -> char {
                 _ => '?',
             }
         }
+        target_os = "netbsd" => match status {
+            ProcessStatus::Idle => 'I',
+            ProcessStatus::Run => 'R',
+            ProcessStatus::Sleep => 'S',
+            ProcessStatus::Stop => 'T',
+            ProcessStatus::Zombie => 'Z',
+            ProcessStatus::Tracing => 'D',
+            ProcessStatus::Suspended => 'U',
+            _ => {
+                let _ = status;
+                '?'
+            },
+        },
         _ => '?',
     }
 }
