@@ -45,8 +45,8 @@ use crossterm::{
     cursor::Show,
     event::{
         DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
-        Event, KeyEventKind, KeyboardEnhancementFlags, MouseEventKind, PopKeyboardEnhancementFlags,
-        PushKeyboardEnhancementFlags, poll, read,
+        Event, KeyCode, KeyEventKind, KeyboardEnhancementFlags, MouseEventKind,
+        PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags, poll, read,
     },
     execute,
     terminal::{
@@ -145,6 +145,15 @@ fn update_keyboard_enhancement_flags(
             PushKeyboardEnhancementFlags(build_keyboard_enhancement_flags(!is_in_text_field))
         );
     }
+}
+
+/// Whether the key is a modifier or lock key on its own, which the kitty
+/// protocol reports in all-keys mode.
+fn is_modifier_or_lock_key(code: KeyCode) -> bool {
+    matches!(
+        code,
+        KeyCode::Modifier(_) | KeyCode::CapsLock | KeyCode::NumLock | KeyCode::ScrollLock
+    )
 }
 
 /// Check and report to the user via stderr if the current environment is not a
@@ -250,7 +259,11 @@ fn create_input_thread(
                             break;
                         }
                     }
-                    Event::Key(key) if !keys_disabled && key.kind == KeyEventKind::Press => {
+                    Event::Key(key)
+                        if !keys_disabled
+                            && key.kind == KeyEventKind::Press
+                            && !is_modifier_or_lock_key(key.code) =>
+                    {
                         // For now, we only care about key down events. This may
                         // change in the future.
                         if sender.send(BottomEvent::KeyInput(key)).is_err() {
@@ -406,11 +419,8 @@ pub fn start_bottom(enable_error_hook: &mut bool) -> anyhow::Result<()> {
 
     // This must be checked before the input thread starts, as the query reads
     // the terminal's response from the same input.
-    let kitty_keyboard_enabled = is_terminal
-        && matches!(
-            crossterm::terminal::supports_keyboard_enhancement(),
-            Ok(true)
-        );
+    let kitty_keyboard_enabled =
+        is_terminal && crossterm::terminal::supports_keyboard_enhancement().unwrap_or(false);
 
     // Set up the input handling loop thread.
     let _input_thread = create_input_thread(

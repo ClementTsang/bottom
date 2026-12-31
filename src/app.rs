@@ -2591,10 +2591,14 @@ impl App {
 #[cfg(test)]
 mod tests {
     use clap::Parser;
+    use crossterm::event::{
+        KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers, ModifierKeyCode,
+    };
 
     use super::*;
     use crate::{
         args::BottomArgs,
+        event::handle_key_event_or_break,
         options::{Config, init_app},
     };
 
@@ -2680,5 +2684,60 @@ mod tests {
         app.on_esc();
         assert!(app.help_dialog_state.is_showing_help);
         assert_eq!(app.current_text_field(), None);
+    }
+
+    fn key(code: KeyCode, modifiers: KeyModifiers, state: KeyEventState) -> KeyEvent {
+        KeyEvent::new_with_kind_and_state(code, modifiers, KeyEventKind::Press, state)
+    }
+
+    #[test]
+    fn shift_with_lowercase_letter_is_uppercase() {
+        // A terminal may not send the shifted letter in all-keys mode.
+        let (sender, _receiver) = std::sync::mpsc::channel();
+        let mut app = create_simple_app();
+
+        app.on_char_key('/');
+        handle_key_event_or_break(
+            key(KeyCode::Char('a'), KeyModifiers::SHIFT, KeyEventState::NONE),
+            &mut app,
+            &sender,
+        );
+        assert_eq!(proc_search_query(&app), "A");
+
+        app.on_esc();
+        assert!(handle_key_event_or_break(
+            key(KeyCode::Char('q'), KeyModifiers::SHIFT, KeyEventState::NONE),
+            &mut app,
+            &sender,
+        ));
+    }
+
+    #[test]
+    fn multi_tap_keys_work_with_caps_lock() {
+        let (sender, _receiver) = std::sync::mpsc::channel();
+        let mut app = create_simple_app();
+
+        // How `g` and a lone Shift press arrive in Kitty's all-keys mode with Caps Lock on.
+        let g = key(
+            KeyCode::Char('g'),
+            KeyModifiers::NONE,
+            KeyEventState::CAPS_LOCK,
+        );
+        let shift = key(
+            KeyCode::Modifier(ModifierKeyCode::LeftShift),
+            KeyModifiers::SHIFT,
+            KeyEventState::CAPS_LOCK,
+        );
+
+        handle_key_event_or_break(g, &mut app, &sender);
+        assert!(app.awaiting_second_char);
+        assert_eq!(app.second_char, Some('g'));
+
+        handle_key_event_or_break(shift, &mut app, &sender);
+        assert!(app.awaiting_second_char);
+
+        handle_key_event_or_break(g, &mut app, &sender);
+        assert!(!app.awaiting_second_char);
+        assert_eq!(app.second_char, None);
     }
 }

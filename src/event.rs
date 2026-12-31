@@ -66,25 +66,39 @@ pub fn handle_mouse_event(event: MouseEvent, app: &mut App) {
 ///
 /// It's a very silly thing but eh might as well catch it.
 fn to_single_uppercase(c: char) -> char {
-    let mut upper = c.to_uppercase();
-    match (upper.next(), upper.next()) {
-        (Some(u), None) => u,
-        _ => c,
+    single_char_or(c.to_uppercase(), c)
+}
+
+/// Flip the case of a character if it cleanly converts to just one character.
+fn flip_single_case(c: char) -> char {
+    if c.is_uppercase() {
+        single_char_or(c.to_lowercase(), c)
+    } else {
+        to_single_uppercase(c)
+    }
+}
+
+/// Return the only character in `chars`, or `fallback` if there is not exactly one.
+fn single_char_or(mut chars: impl Iterator<Item = char>, fallback: char) -> char {
+    match (chars.next(), chars.next()) {
+        (Some(c), None) => c,
+        _ => fallback,
     }
 }
 
 /// Apply Caps Lock to a character typed into a text field.
 ///
-/// In Kitty's all-keys mode, letters arrive unshifted along with the Caps Lock
-/// state. This handles keys sent in that mode right before the terminal
-/// processes the switch back to sending text.
+/// In Kitty's all-keys mode, letters arrive with the Caps Lock state, and
+/// either unshifted or as the shifted letter (with Shift removed). This handles
+/// keys sent in that mode right before the terminal processes the switch back
+/// to sending text.
 fn apply_caps_lock_in_text_field(mut event: KeyEvent, is_in_text_field: bool) -> KeyEvent {
     if is_in_text_field
         && event.state.contains(KeyEventState::CAPS_LOCK)
         && event.modifiers.is_empty()
         && let KeyCode::Char(c) = event.code
     {
-        event.code = KeyCode::Char(to_single_uppercase(c));
+        event.code = KeyCode::Char(flip_single_case(c));
     }
 
     event
@@ -171,8 +185,8 @@ pub fn handle_key_event_or_break(
                 KeyCode::Right => app.move_widget_selection(&WidgetDirection::Right),
                 KeyCode::Up => app.move_widget_selection(&WidgetDirection::Up),
                 KeyCode::Down => app.move_widget_selection(&WidgetDirection::Down),
-                KeyCode::Char('Q') if !app.is_in_text_field() => return true,
-                KeyCode::Char(caught_char) => app.on_char_key(caught_char),
+                KeyCode::Char('q' | 'Q') if !app.is_in_text_field() => return true,
+                KeyCode::Char(caught_char) => app.on_char_key(to_single_uppercase(caught_char)),
                 _ => {}
             }
         }
@@ -200,6 +214,16 @@ mod tests {
         assert_eq!(
             apply_caps_lock_in_text_field(event, true).code,
             KeyCode::Char('A')
+        );
+    }
+
+    #[test]
+    fn shift_and_caps_lock_flips_to_lowercase_in_text_field() {
+        // Shift + Caps Lock + a in all-keys mode arrives as the shifted letter, without Shift.
+        let event = key('A', KeyModifiers::NONE, KeyEventState::CAPS_LOCK);
+        assert_eq!(
+            apply_caps_lock_in_text_field(event, true).code,
+            KeyCode::Char('a')
         );
     }
 
