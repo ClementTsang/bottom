@@ -29,6 +29,8 @@ That said, these are more guidelines rather than hard rules, though the project 
 
 ### Changes
 
+- [#2417](https://github.com/ClementTsang/bottom/pull/2417): Ignore Caps Lock on Kitty-protocol-supported terminals for hotkeys.
+
 ### Bug Fixes
 
 ### Other
