@@ -107,8 +107,8 @@ fn cleanup_terminal(
         let _ = execute!(stdout_val, DisableBracketedPaste);
     }
 
-    let _ = execute!(stdout_val, LeaveAlternateScreen);
     let _ = execute!(stdout_val, PopKeyboardEnhancementFlags);
+    let _ = execute!(stdout_val, LeaveAlternateScreen);
 
     if terminal_features.custom_name_enabled {
         // Reset terminal window title to default (blank apparently does so).
@@ -173,8 +173,8 @@ pub fn reset_stdout() {
     let _ = execute!(stdout_val, Show);
     let _ = execute!(stdout_val, DisableMouseCapture);
     let _ = execute!(stdout_val, DisableBracketedPaste);
-    let _ = execute!(stdout_val, LeaveAlternateScreen);
     let _ = execute!(stdout_val, PopKeyboardEnhancementFlags);
+    let _ = execute!(stdout_val, LeaveAlternateScreen);
     // We unconditionally reset the terminal title back to the default here by
     // doing this.
     let _ = execute!(stdout_val, SetTitle(""));
@@ -458,14 +458,18 @@ pub fn start_bottom(enable_error_hook: &mut bool) -> anyhow::Result<()> {
         None => {}
     }
 
+    execute!(stdout_val, EnterAlternateScreen)?;
+
     // I think it's fine to just swallow the error here.
+    //
+    // Note that this must be done after entering the alternate screen,
+    // as terminals may keep a separate keyboard enhancement flag stack
+    // per "screen".
     terminal_features.kitty_keyboard_enabled = kitty_keyboard_enabled;
     let _ = execute!(
         stdout_val,
         PushKeyboardEnhancementFlags(build_keyboard_enhancement_flags(kitty_keyboard_enabled))
     );
-
-    execute!(stdout_val, EnterAlternateScreen)?;
 
     // Note that some operating systems (basically Windows 8.1 and older) don't
     // support this, so we'll catch the error, but not outright fail.

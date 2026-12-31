@@ -2,7 +2,9 @@
 
 use std::sync::mpsc::Sender;
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
+use crossterm::event::{
+    KeyCode, KeyEvent, KeyEventState, KeyModifiers, MouseEvent, MouseEventKind,
+};
 
 use crate::{
     app::{App, layout_manager::WidgetDirection},
@@ -49,11 +51,52 @@ pub fn handle_mouse_event(event: MouseEvent, app: &mut App) {
     };
 }
 
+/// Try and convert a character to uppercase if it cleanly
+/// converts to just one uppercase character.
+///
+/// Note we do this instead of `to_ascii_uppercase` as this
+/// is effectively used to "fix" text input if there's a race
+/// condition with converting to Kitty's all-keys mode. To be
+/// more specific:
+///
+/// - You switch into a text box
+/// - You somehow also press another key at the same time right
+///   before our text box check fires to add flags.
+/// - That key is now potentially not treated as uppercase.
+///
+/// It's a very silly thing but eh might as well catch it.
+fn to_single_uppercase(c: char) -> char {
+    let mut upper = c.to_uppercase();
+    match (upper.next(), upper.next()) {
+        (Some(u), None) => u,
+        _ => c,
+    }
+}
+
+/// Apply Caps Lock to a character typed into a text field.
+///
+/// In Kitty's all-keys mode, letters arrive unshifted along with the Caps Lock
+/// state. This handles keys sent in that mode right before the terminal
+/// processes the switch back to sending text.
+fn apply_caps_lock_in_text_field(mut event: KeyEvent, is_in_text_field: bool) -> KeyEvent {
+    if is_in_text_field
+        && event.state.contains(KeyEventState::CAPS_LOCK)
+        && event.modifiers.is_empty()
+        && let KeyCode::Char(c) = event.code
+    {
+        event.code = KeyCode::Char(to_single_uppercase(c));
+    }
+
+    event
+}
+
 /// Handle a [`KeyEvent`].
 pub fn handle_key_event_or_break(
     event: KeyEvent, app: &mut App, reset_sender: &Sender<CollectionThreadEvent>,
 ) -> bool {
     // c_debug!("KeyEvent: {event:?}");
+
+    let event = apply_caps_lock_in_text_field(event, app.is_in_text_field());
 
     if event.modifiers.is_empty() {
         match event.code {
@@ -136,4 +179,61 @@ pub fn handle_key_event_or_break(
     }
 
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(c: char, modifiers: KeyModifiers, state: KeyEventState) -> KeyEvent {
+        KeyEvent::new_with_kind_and_state(
+            KeyCode::Char(c),
+            modifiers,
+            crossterm::event::KeyEventKind::Press,
+            state,
+        )
+    }
+
+    #[test]
+    fn caps_lock_applies_in_text_field() {
+        let event = key('a', KeyModifiers::NONE, KeyEventState::CAPS_LOCK);
+        assert_eq!(
+            apply_caps_lock_in_text_field(event, true).code,
+            KeyCode::Char('A')
+        );
+    }
+
+    #[test]
+    fn caps_lock_is_ignored_outside_text_field() {
+        let event = key('a', KeyModifiers::NONE, KeyEventState::CAPS_LOCK);
+        assert_eq!(apply_caps_lock_in_text_field(event, false), event);
+    }
+
+    #[test]
+    fn unchanged_without_caps_lock_or_with_modifiers() {
+        let event = key('a', KeyModifiers::NONE, KeyEventState::NONE);
+        assert_eq!(apply_caps_lock_in_text_field(event, true), event);
+
+        let event = key('A', KeyModifiers::SHIFT, KeyEventState::CAPS_LOCK);
+        assert_eq!(apply_caps_lock_in_text_field(event, true), event);
+
+        for modifiers in [KeyModifiers::CONTROL, KeyModifiers::ALT] {
+            let event = key('u', modifiers, KeyEventState::CAPS_LOCK);
+            assert_eq!(apply_caps_lock_in_text_field(event, true), event);
+        }
+    }
+
+    #[test]
+    fn non_single_uppercase_chars_are_unchanged() {
+        for c in ['1', '/', 'ß'] {
+            let event = key(c, KeyModifiers::NONE, KeyEventState::CAPS_LOCK);
+            assert_eq!(apply_caps_lock_in_text_field(event, true), event);
+        }
+
+        let event = key('ж', KeyModifiers::NONE, KeyEventState::CAPS_LOCK);
+        assert_eq!(
+            apply_caps_lock_in_text_field(event, true).code,
+            KeyCode::Char('Ж')
+        );
+    }
 }
